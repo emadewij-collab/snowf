@@ -19,7 +19,9 @@ export function ensureChart() {
   if (!chartPromise) {
     chartPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+      // Pinned: an unpinned CDN dependency can break the chart on a silent
+      // major release. Bump this deliberately.
+      s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
       s.crossOrigin = 'anonymous';
       s.onload = () => (window.Chart ? resolve(true) : reject(new Error('chart missing')));
       s.onerror = () => {

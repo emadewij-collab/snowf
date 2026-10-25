@@ -177,11 +177,14 @@ async function loadAll(force) {
   try {
     const results = await getForecasts(subset, {
       force,
-      onChunk: (idxs) => {
-        idxs.forEach((k) => {
+      // The chunk's own entries are handed to us: reading `results` here
+      // would hit the temporal dead zone (the promise has not resolved yet),
+      // which silently killed the progressive repaint.
+      onChunk: (idxs, entries) => {
+        idxs.forEach((k, n) => {
           const s = slots[missing[k]];
-          const r = results && results[k];
-          if (!r) return;
+          const r = entries && entries[n];
+          if (!s || !r) return;
           S.wx[s.id][s.i] = r.error
             ? { error: true }
             : { data: r.data, updatedAt: r.updatedAt, stale: !!r.stale, grid: r.grid };

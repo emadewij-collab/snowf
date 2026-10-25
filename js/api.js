@@ -7,15 +7,15 @@
  *  - Failures never throw uncaught to the UI: callers use allSettled-style
  *    handling and per-station failure is isolated.
  *
- *  MULTI-LOCATION REQUESTS (the big performance win):
+ *  CHUNKED MULTI-LOCATION REQUESTS:
  *  Open-Meteo accepts comma-separated coordinates and answers with an array
- *  of per-location payloads. We therefore fetch ALL 12 weather stations in a
- *  SINGLE request instead of 12 — one round trip instead of three waves, and
- *  no risk of the server dropping concurrent connections (observed: HTTP
- *  ECONNRESET at concurrency 4).
+ *  of per-location payloads, but it computes them SERIALLY — one giant
+ *  request for every station is the slowest option (see the measurement
+ *  table in config.js). We therefore split the stations into small chunks
+ *  (API.locationsPerRequest) and fire every chunk CONCURRENTLY.
  *
- *  Verified identical to the per-location responses: 117,888 numeric values
- *  compared across all 12 stations, zero deviation.
+ *  Multi-location responses were verified identical to the per-location
+ *  responses: 117,888 numeric values compared, zero deviation.
  */
 
 import { APP, MODEL, API } from './config.js';
@@ -187,8 +187,9 @@ function buildUrl(points, hourly, daily, days) {
  *
  * @param {Array<{id?:string, lat:number, lon:number}>} points
  * @param {object} opts { force, kind, hourly, daily, days, onChunk }
- *   onChunk(indexes) is called as soon as a chunk lands, so the UI can paint
- *   without waiting for the slowest chunk.
+ *   onChunk(indexes, entries) is called as soon as a chunk lands, with the
+ *   result entries for that chunk, so the UI can paint without waiting for
+ *   the slowest chunk.
  * @returns {Promise<Array<{ data, updatedAt, stale, fromCache, grid, error }>>}
  *   — same order and length as `points`.
  */
@@ -268,8 +269,13 @@ export async function getForecasts(points, opts = {}) {
         cacheSet(key(points[idx].lat, points[idx].lon, kind), data, updatedAt);
         out[idx] = { data, updatedAt, stale: false, fromCache: false, grid: gridInfo(data) };
       });
-      // Paint as soon as this chunk is in.
-      if (onChunk) { try { onChunk(idxs); } catch { /* a render failure must not break the load */ } }
+      // Paint as soon as this chunk is in. The entries are passed along
+      // because the caller cannot read the (still pending) return value.
+      if (onChunk) {
+        try {
+          onChunk(idxs, idxs.map((i) => out[i]));
+        } catch { /* a render failure must not break the load */ }
+      }
     })
   );
   return out;

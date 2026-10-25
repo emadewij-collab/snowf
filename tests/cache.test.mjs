@@ -58,10 +58,23 @@ describe('cache tiers', () => {
     assert.equal(c.updatedAt, 0);
   });
 
-  it('cacheClear removes every entry', () => {
+  it('cacheClear removes every cached forecast', () => {
     cacheSet('k5', { a: 5 }, Date.now());
     cacheClear();
     assert.equal(cacheGet('k5').hit, false);
+  });
+
+  it('cacheClear never wipes the user preferences', () => {
+    // Regression: the "retry" button dropped favorites / theme / resort
+    // because every key shares the same prefix.
+    cacheClear();
+    storeSet('favorites', ['dizin', 'tochal']);
+    storeSet('theme', 'theme-night');
+    cacheSet('wx_1_2', { a: 1 });
+    cacheClear();
+    assert.deepEqual(storeGet('favorites', []), ['dizin', 'tochal']);
+    assert.equal(storeGet('theme', null), 'theme-night');
+    assert.equal(cacheGet('wx_1_2').hit, false, 'the forecast cache must still be cleared');
   });
 });
 

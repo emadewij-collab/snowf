@@ -220,4 +220,26 @@ describe('analyzeRoad', () => {
   it('null → failed, no crash', () => {
     assert.equal(analyzeRoad(null).failed, true);
   });
+
+  it('reads the NEXT hours from "now", not the first hours of the forecast', () => {
+    // Regression: the panel always described 00:00-05:00 of day 0 — i.e. the
+    // past for anyone opening the site in the afternoon.
+    const p = makePayload({
+      days: 2,
+      startDate: '2026-01-10',
+      hourly: {
+        temperature_2m: (d, h) => (h < 6 ? -3 : 5),
+        relative_humidity_2m: (d, h) => (h < 6 ? 95 : 40),
+        precipitation: (d, h) => (h < 6 ? 1.2 : 0),
+        snowfall: (d, h) => (h < 6 ? 0.8 : 0),
+        visibility: (d, h) => (h < 6 ? 800 : 20000),
+      },
+    });
+    // 15:00 Tehran → the next 6 hours are clear, even though the small hours were icy.
+    const afternoon = analyzeRoad(p, 6, new Date('2026-01-10T15:00:00+03:30'));
+    assert.equal(afternoon.level, 'ok', `afternoon should be clear, got ${afternoon.level}: ${afternoon.notes}`);
+    // 01:00 Tehran → the next 6 hours are the icy ones.
+    const night = analyzeRoad(p, 6, new Date('2026-01-10T01:00:00+03:30'));
+    assert.equal(night.level, 'bad', `the small hours should be bad, got ${night.level}`);
+  });
 });

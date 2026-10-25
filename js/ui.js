@@ -6,7 +6,7 @@
 import { APP, RISK, MODEL } from './config.js';
 import { VERDICTS } from './recommendation.js';
 import { safetyLabel } from './safety.js';
-import { isNum } from './weather.js';
+import { isNum, dateFormatter } from './weather.js';
 
 // ---------------------------------------------------------------- formatting
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
@@ -36,13 +36,17 @@ function parseDay(dateStr) {
   return new Date(y, m - 1, d, 12, 0, 0);
 }
 function fmtWeekday(dateStr) {
-  return new Intl.DateTimeFormat('fa-IR', { weekday: 'long', timeZone: APP.timezone }).format(parseDay(dateStr));
+  return dateFormatter('fa-IR', { weekday: 'long', timeZone: APP.timezone }, 'faWeekday').format(parseDay(dateStr));
 }
 export function fmtDayMonth(dateStr) {
-  return new Intl.DateTimeFormat('fa-IR', { day: 'numeric', month: 'long', timeZone: APP.timezone }).format(parseDay(dateStr));
+  return dateFormatter('fa-IR', { day: 'numeric', month: 'long', timeZone: APP.timezone }, 'faDayMonth').format(parseDay(dateStr));
 }
 export function fmtFull(dateStr) {
-  return new Intl.DateTimeFormat('fa-IR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: APP.timezone }).format(parseDay(dateStr));
+  return dateFormatter(
+    'fa-IR',
+    { weekday: 'long', day: 'numeric', month: 'long', timeZone: APP.timezone },
+    'faFull'
+  ).format(parseDay(dateStr));
 }
 export function dayLabel(dayIndex, dateStr) {
   if (dayIndex === 0) return 'امروز';
@@ -50,7 +54,11 @@ export function dayLabel(dayIndex, dateStr) {
   return dateStr ? fmtWeekday(dateStr) : '';
 }
 export function fmtTime(dateMs) {
-  return new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: APP.timezone }).format(new Date(dateMs));
+  return dateFormatter(
+    'fa-IR',
+    { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: APP.timezone },
+    'faTime'
+  ).format(new Date(dateMs));
 }
 
 /**
@@ -67,17 +75,21 @@ export function fmtTime(dateMs) {
  */
 export function formatClock(date = new Date(), timeZone = APP.timezone) {
   try {
-    const parts = new Intl.DateTimeFormat('fa-IR', {
-      timeZone,
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    }).formatToParts(date);
+    const parts = dateFormatter(
+      'fa-IR',
+      {
+        timeZone,
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      },
+      `clock|${timeZone}`
+    ).formatToParts(date);
     const get = (type) => parts.find((p) => p.type === type)?.value ?? '';
     // Natural Persian order: weekday, day, month, year.
     const dateText = [get('weekday'), get('day'), get('month'), get('year')].filter(Boolean).join(' ');

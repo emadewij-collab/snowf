@@ -82,7 +82,7 @@ export function decide(a = {}) {
   }
   // 5) Safety caution zone → at most CAUTION.
   if (isNum(safety) && safety < gate.safetyMin) {
-    reasons.push(`ایمنی ${safety}/۱۰ — برای رأی «برو» حداقل ${gate.safetyMin} لازم است`);
+    reasons.push(`ایمنی ${safety}/۱۰۰ — برای رأی «برو» حداقل ${gate.safetyMin} لازم است`);
     verdict = 'caution';
   }
   // 5b) Worst-station safety floor → at most CAUTION.

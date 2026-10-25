@@ -354,20 +354,26 @@ function liftAdvice(maxWind) {
 
 /**
  * Road / access WEATHER estimate (never a claim about actual road status).
- * Uses the next `horizonH` hours from raw hourly arrays.
+ * Uses the next `horizonH` hours — starting from "now", not from the first
+ * row of the forecast (which is 00:00 of day 0, i.e. usually in the past).
+ *
+ * @param {object} data Open-Meteo payload
+ * @param {number} horizonH hours ahead to consider
+ * @param {Date} now reference time (defaults to the real now)
  */
-export function analyzeRoad(data, horizonH = 6) {
+export function analyzeRoad(data, horizonH = 6, now = new Date()) {
   if (!data || !data.hourly || !Array.isArray(data.hourly.time) || !data.hourly.time.length) {
     return { failed: true, level: 'unknown', label: 'نامشخص', detail: 'داده مسیر موجود نیست' };
   }
   const h = data.hourly;
-  const n = Math.min(horizonH, h.time.length);
+  const start = findNowIndex(h.time, now) ?? 0;
+  const n = Math.min(horizonH, h.time.length - start);
   let minTemp = Infinity;
   let maxPrecip = 0;
   let maxSnow = 0;
   let minVisKm = Infinity;
   let maxHum = 0;
-  for (let i = 0; i < n; i++) {
+  for (let i = start; i < start + n; i++) {
     const t = get(h.temperature_2m, i);
     if (isNum(t)) minTemp = Math.min(minTemp, t);
     const p = get(h.precipitation, i, 0);

@@ -76,8 +76,37 @@ describe('multi-location API client', () => {
     const api = read('js/api.js');
     const app = read('js/app.js');
     assert.ok(api.includes('onChunk'), 'the client must report chunk arrivals');
-    assert.ok(app.includes('onChunk: (idxs) =>'), 'the app must react to chunk arrivals');
+    assert.ok(app.includes('onChunk: (idxs, entries) =>'), 'the app must react to chunk arrivals');
     assert.ok(app.includes('scheduleRender()'), 'a chunk arrival must trigger a repaint');
+    // Regression: reading the (still pending) `results` inside the callback
+    // threw a ReferenceError that was swallowed, so the repaint never ran.
+    assert.ok(
+      !/onChunk: \(idxs\) =>[\s\S]{0,300}?results && results\[/.test(app),
+      'the chunk callback must not read `results` (temporal dead zone)'
+    );
+  });
+
+  it('the chunk callback carries the chunk entries, not a promise', async () => {
+    const { getForecasts } = await import('../js/api.js');
+    const payload = { latitude: 1, longitude: 1, elevation: 3000, hourly: { time: [] }, daily: { time: [] } };
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => [payload, payload] });
+    try {
+      const seen = [];
+      const pts = [{ lat: 1.5, lon: 1.5 }, { lat: 2.5, lon: 2.5 }];
+      const res = await getForecasts(pts, {
+        force: true,
+        onChunk: (idxs, entries) => seen.push({ idxs, entries }),
+      });
+      assert.equal(seen.length, 1, 'one chunk → one callback');
+      assert.deepEqual(seen[0].idxs, [0, 1]);
+      assert.equal(seen[0].entries.length, 2, 'the callback must receive one entry per location');
+      assert.ok(seen[0].entries[0].data, 'the entry must already hold the payload');
+      assert.equal(res.length, 2);
+      assert.ok(res[0].data);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   it('no longer uses requestAnimationFrame for the progressive render', () => {

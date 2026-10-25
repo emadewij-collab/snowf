@@ -18,6 +18,7 @@ import { CACHE_TTL_MS, STALE_OK_MS } from './config.js';
 
 const mem = new Map();
 const LS_PREFIX = 'snowf_v3_';
+const PREF_PREFIX = 'pref_';
 
 function lsGet(key) {
   try {
@@ -74,7 +75,7 @@ export function cacheSet(key, data, updatedAt = Date.now()) {
   lsSet(key, entry);
 }
 
-/** Drop every cached forecast (memory + localStorage). */
+/** Drop every cached forecast (memory + localStorage), but NOT user prefs. */
 export function cacheClear() {
   mem.clear();
   try {
@@ -86,7 +87,11 @@ export function cacheClear() {
       const k = localStorage.key(i);
       if (k) keys.push(k);
     }
-    keys.filter((k) => k.startsWith(LS_PREFIX)).forEach((k) => localStorage.removeItem(k));
+    // `pref_*` entries hold favorites / theme / last resort — wiping the
+    // forecast cache must never reset the user's settings.
+    keys
+      .filter((k) => k.startsWith(LS_PREFIX) && !k.startsWith(LS_PREFIX + PREF_PREFIX))
+      .forEach((k) => localStorage.removeItem(k));
   } catch { /* ignore */ }
 }
 
@@ -94,7 +99,7 @@ export function cacheClear() {
 export function storeGet(key, fallback = null) {
   try {
     if (typeof localStorage === 'undefined') return fallback;
-    const raw = localStorage.getItem(LS_PREFIX + 'pref_' + key);
+    const raw = localStorage.getItem(LS_PREFIX + PREF_PREFIX + key);
     return raw === null ? fallback : JSON.parse(raw);
   } catch {
     return fallback;
@@ -104,6 +109,6 @@ export function storeGet(key, fallback = null) {
 export function storeSet(key, value) {
   try {
     if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(LS_PREFIX + 'pref_' + key, JSON.stringify(value));
+    localStorage.setItem(LS_PREFIX + PREF_PREFIX + key, JSON.stringify(value));
   } catch { /* ignore */ }
 }

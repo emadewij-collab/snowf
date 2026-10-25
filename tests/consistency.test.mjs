@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'fs';
+import { readFileSync, existsSync, readdirSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join, resolve } from 'path';
 import { formatClock, renderTechnicalDetails, renderResortDetail } from '../js/ui.js';
@@ -216,10 +216,20 @@ describe('release consistency', () => {
   });
 
   it('no CDN dependency is unpinned', () => {
-    const html = read('index.html');
-    const cdn = [...html.matchAll(/https:\/\/[^"'\s]+\.js[^"'\s]*/g)].map((m) => m[0]);
-    for (const url of cdn) {
-      assert.ok(!/@latest/.test(url), `unpinned CDN dependency: ${url}`);
+    // Scan index.html AND every module: the chart loader lives in js/, so
+    // checking only the HTML let an unpinned `npm/chart.js` slip through.
+    const files = ['index.html', ...readdirSync(join(ROOT, 'js')).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`)];
+    const found = [];
+    for (const f of files) {
+      for (const m of read(f).matchAll(/https:\/\/[^"'\s`)]+\.js[^"'\s`)]*/g)) found.push([f, m[0]]);
+    }
+    assert.ok(found.length > 0, 'expected at least one CDN script');
+    for (const [f, url] of found) {
+      assert.ok(!/@latest/.test(url), `${f}: unpinned CDN dependency ${url}`);
+      // jsDelivr / unpkg URLs must carry an explicit version.
+      if (/^https:\/\/(cdn\.jsdelivr\.net|unpkg\.com)\//.test(url)) {
+        assert.ok(/@\d/.test(url), `${f}: CDN dependency has no explicit version: ${url}`);
+      }
     }
   });
 });
