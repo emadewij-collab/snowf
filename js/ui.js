@@ -5,7 +5,6 @@
 
 import { APP, RISK, MODEL } from './config.js';
 import { VERDICTS } from './recommendation.js';
-import { safetyLabel } from './safety.js';
 import { isNum, dateFormatter } from './weather.js';
 
 // ---------------------------------------------------------------- formatting
@@ -19,11 +18,41 @@ export function esc(s) {
 export function faNum(v, decimals = null) {
   if (v === null || v === undefined || v === '' || (typeof v === 'number' && !isNum(v))) return '—';
   let s = typeof v === 'number' ? (decimals !== null ? v.toFixed(decimals) : String(Math.round(v * 10) / 10)) : String(v);
-  s = s.replace(/[0-9]/g, (d) => FA_DIGITS[d]).replace(/-/g, '−');
+  // Persian decimal separator, not the Latin dot (۳٫۵, never ۳.۵).
+  s = s.replace(/[0-9]/g, (d) => FA_DIGITS[d]).replace(/-/g, '−').replace(/\./g, '٫');
   return s;
 }
 
-const fmtTemp = (v) => (v === null || v === undefined ? '—' : `${faNum(Math.round(v))}°`);
+/**
+ * Localize digits inside an engine-generated sentence.
+ *
+ * The analysis modules build sentences like "باد ۴۵ km/h" with Latin digits
+ * because they are pure logic (and unit-tested that way). The UI must not
+ * show those raw: this converts Latin digits, the decimal point and the
+ * minus sign without touching Persian text or letters.
+ */
+export function faDigitsIn(s) {
+  return String(s ?? '')
+    .replace(/(\d)\.(\d)/g, '$1٫$2')
+    .replace(/-(\d)/g, '−$1')
+    .replace(/[0-9]/g, (d) => FA_DIGITS[d]);
+}
+
+/** Escape an engine-generated string AND localize its digits. */
+export function faText(s) {
+  return esc(faDigitsIn(s));
+}
+
+/**
+ * Temperature with an explicit LTR isolate.
+ *
+ * Without it, a signed temperature inside an RTL paragraph is reordered:
+ * "−۷°" can render as "۷−°" or with the degree sign on the wrong side.
+ * The isolate makes the sign, digits and degree sign a single left-to-right
+ * unit no matter where it is embedded.
+ */
+const fmtTemp = (v) =>
+  v === null || v === undefined ? '—' : `<span class="dir-ltr tnum">${faNum(Math.round(v))}°</span>`;
 const fmtKmh = (v) => (v === null || v === undefined ? '—' : `${faNum(Math.round(v))} km/h`);
 const fmtCm = (v) => (v === null || v === undefined ? '—' : `${faNum(Math.round(v))} cm`);
 // Visibility is a model estimate — don't imply false precision (41.9 → ۴۲).
@@ -59,6 +88,24 @@ export function fmtTime(dateMs) {
     { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: APP.timezone },
     'faTime'
   ).format(new Date(dateMs));
+}
+
+/**
+ * Render a "07:00 تا 16:00" window label without the RTL trap.
+ *
+ * A bare `07:00 تا 16:00` is a bidi run: the two LTR times can swap places
+ * visually in an RTL paragraph. We split it into two isolated LTR spans and
+ * put the Persian connector between them, so the reading order is always
+ * "از ۰۷:۰۰ تا ۱۶:۰۰".
+ *
+ * @param {string} label raw label from findBestWindow()
+ * @returns {string} safe HTML
+ */
+export function fmtWindow(label) {
+  if (!label) return '—';
+  const m = String(label).match(/([0-9۰-۹]{1,2}:[0-9۰-۹]{2})\s*(?:تا|—|–|-|to)\s*([0-9۰-۹]{1,2}:[0-9۰-۹]{2})/);
+  if (!m) return esc(faNum(label));
+  return `از <span class="dir-ltr tnum">${esc(faNum(m[1]))}</span> تا <span class="dir-ltr tnum">${esc(faNum(m[2]))}</span>`;
 }
 
 /**
@@ -104,36 +151,6 @@ export function formatClock(date = new Date(), timeZone = APP.timezone) {
 }
 
 // ---------------------------------------------------------------- primitives
-/** CSS class for a score badge (gradient background). */
-function scoreClass(score) {
-  if (!isNum(score)) return 'score-medium';
-  if (score >= 80) return 'score-excellent';
-  if (score >= 65) return 'score-good';
-  if (score >= 50) return 'score-medium';
-  if (score >= 35) return 'score-poor';
-  return 'score-danger';
-}
-
-/** Persian quality label for a ski score. */
-function skiLabel(score) {
-  if (!isNum(score)) return 'نامشخص';
-  if (score >= 80) return 'عالی';
-  if (score >= 65) return 'خوب';
-  if (score >= 50) return 'متوسط';
-  if (score >= 35) return 'ضعیف';
-  return 'خیلی ضعیف';
-}
-
-function verdictBadge(v, size = '') {
-  const meta = VERDICTS[v] || VERDICTS.caution;
-  return `<span class="verdict-${meta.id} px-3 py-1 rounded-full font-black ${size}">${meta.icon} ${meta.label}</span>`;
-}
-
-/** Compact gradient badge for a score + its Persian label. */
-function scoreBadge(icon, score, text) {
-  return `<span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-black text-white ${scoreClass(score)}">${icon} ${faNum(score)}<span class="opacity-90 font-bold">${esc(text)}</span></span>`;
-}
-
 function barRow(label, value, cls = 'bar-ski') {
   const v = isNum(value) ? Math.max(0, Math.min(100, value)) : 0;
   const low = isNum(value) && value < 40 ? 'bar-low' : '';
@@ -191,69 +208,93 @@ export function renderHero({ mode, ranked = [], dateLabel = '', stale = false, w
   if (!ranked.length) {
     return head + `<div class="banner banner-bad">⚠️ داده‌ای برای بررسی پیست‌ها موجود نیست.</div>`;
   }
+
   const top = ranked[0];
-  const v = top.verdict || { verdict: 'caution' };
+  const v = top.verdict || { verdict: 'caution', icon: '🟡', label: '' };
   const allAvoid2 = ranked.every((r) => (r.verdict?.verdict || 'avoid') === 'avoid');
+  const metric = (icon, label, value) => `
+    <div class="bg-white/15 rounded-xl p-2">
+      <div class="text-xs opacity-85">${icon} ${label}</div>
+      <div class="font-black tnum text-lg">${faNum(value)}</div>
+    </div>`;
+
+  // One compact comparison table replaces the old stack of rank rows. It
+  // shows the SAME three numbers everywhere (ski / safety / snow), so the
+  // reader never has to translate between two different label sets.
   const rows = ranked
     .map((r) => {
-      const safetyWarn = isNum(r.safety) && r.safety < 65 ? ' <span title="ایمنی نیازمند احتیاط">⚠️</span>' : '';
-      return `
-      <button class="rank-row ${!allAvoid2 && r.rank === 1 ? 'top' : ''}" data-action="goto-resort" data-resort="${esc(r.resortId)}" aria-label="نمایش ${esc(r.nameFa)}">
-        <span class="text-xl">${allAvoid2 ? '❄️' : r.medal}</span>
-        <span class="font-black flex-1">${esc(r.nameFa)}</span>
-        <span class="text-xs opacity-70 tnum">🎿 ${faNum(r.ski)} • 🛡 ${faNum(r.safety)}${safetyWarn}</span>
-        <span class="text-lg">${(VERDICTS[r.verdict.verdict] || {}).icon || ''}</span>
-      </button>`;
+      const meta = VERDICTS[r.verdict?.verdict] || {};
+      const isTop = !allAvoid2 && r.rank === 1;
+      return `<tr class="${isTop ? 'best-row' : ''}">
+        <td class="p-2 text-right">
+          <button class="font-black hover:underline" data-action="goto-resort" data-resort="${esc(r.resortId)}">${esc(r.nameFa)}</button>
+        </td>
+        <td class="p-2" title="${esc(meta.label || '')}">${meta.icon || ''}</td>
+        <td class="p-2 tnum">${faNum(r.ski)}</td>
+        <td class="p-2 tnum">${faNum(r.safety)}${isNum(r.safety) && r.safety < 65 ? ' ⚠️' : ''}</td>
+        <td class="p-2 tnum">${faNum(r.snowScore)}</td>
+        <td class="p-2 tnum text-xs whitespace-nowrap">${r.windowLabel ? fmtWindow(r.windowLabel) : '—'}</td>
+      </tr>`;
     })
     .join('');
+
+  const table = `
+    <div class="compare-wrap mt-4">
+      <table class="compare-table hero-compare">
+        <thead><tr class="opacity-70">
+          <th class="p-2">پیست</th><th class="p-2">رأی</th>
+          <th class="p-2" title="کیفیت اسکی">🎿</th>
+          <th class="p-2" title="ایمنی">🛡</th>
+          <th class="p-2" title="وضعیت برف">❄️</th>
+          <th class="p-2">⏰</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <p class="meta-line mt-2 text-center">🎿 کیفیت اسکی • 🛡 ایمنی • ❄️ وضعیت برف — همه از ۰ تا ۱۰۰ و برآوردی</p>`;
 
   if (allAvoid2) {
     const reasons = (top.verdict?.reasons || []).slice(0, 2).join(' • ');
     return head + `
     <div class="verdict-avoid rounded-2xl p-5 text-white">
-      <div class="text-2xl font-black">❄️ برای ${mode === 'tomorrow' ? 'فردا' : 'امروز'} هیچ پیست پیشنهاد نمی‌شود</div>
+      <div class="text-xl font-black">❄️ ${mode === 'tomorrow' ? 'فردا' : 'امروز'} هیچ پیستی شرایط مناسب ندارد</div>
       <div class="text-sm leading-6 opacity-95 mt-2">
-        ${esc(reasons || 'شرایط جوی مساعد نیست')}. رفتن توصیه نمی‌شود.
-        برای روزهای دیگر، حالت «این هفته» و دکمه‌ی «کی برف میاد؟» را ببینید.
+        ${faText(reasons || 'شرایط جوی مساعد نیست')} — رفتن توصیه نمی‌شود.
+        برای روزهای دیگر، حالت «این هفته» را ببینید.
       </div>
     </div>
-    <div class="flex flex-col gap-2 mt-3">${rows}</div>
-    <p class="meta-line mt-3 text-center">شاخص‌ها برآوردی‌اند و دقت علمی ندارند</p>`;
+    ${table}`;
   }
 
   return head + `
-    <div class="verdict-${v.verdict} rounded-2xl p-4 md:p-5 text-white mb-4">
+    <div class="verdict-${v.verdict} rounded-2xl p-4 md:p-5 text-white">
       <div class="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <div class="text-xs opacity-80 font-bold mb-1">🥇 بهترین انتخاب ${esc(dateLabel)}</div>
-          <button class="text-3xl font-black hover:underline" data-action="goto-resort" data-resort="${esc(top.resortId)}">${esc(top.nameFa)}</button>
-          <div class="mt-1 font-bold">${v.icon} ${v.label || ''}</div>
+          <div class="text-xs opacity-85 font-bold mb-1">🥇 بهترین انتخاب ${esc(dateLabel)}</div>
+          <button class="text-3xl font-black hover:underline text-right" data-action="goto-resort" data-resort="${esc(top.resortId)}">${esc(top.nameFa)}</button>
+          <div class="mt-1 font-bold">${v.icon} ${esc(v.label || '')}</div>
         </div>
-        <div class="text-left bg-white/20 px-4 py-2 rounded-2xl">
-          <div class="text-3xl font-black tnum">${faNum(top.blend)}</div>
-          <div class="text-xs opacity-80">شاخص اولویت /۱۰</div>
+        <div class="text-left bg-white/20 px-3 py-2 rounded-xl">
+          <div class="text-xs opacity-85">⏰ بهترین ساعت</div>
+          <div class="font-black text-sm">${top.windowLabel ? fmtWindow(top.windowLabel) : '—'}</div>
         </div>
       </div>
       <div class="grid grid-cols-3 gap-2 mt-4 text-center text-sm">
-        <div class="bg-white/15 rounded-xl p-2"><div class="text-xs opacity-80">🎿 کیفیت اسکی</div><div class="font-black tnum">${faNum(top.ski)}</div></div>
-        <div class="bg-white/15 rounded-xl p-2"><div class="text-xs opacity-80">🛡 ایمنی</div><div class="font-black tnum">${faNum(top.safety)}${isNum(top.safety) && top.safety < 65 ? ' ⚠️' : ''}</div></div>
-        <div class="bg-white/15 rounded-xl p-2"><div class="text-xs opacity-80">❄️ کیفیت برف</div><div class="font-black tnum">${faNum(top.snowScore)}</div></div>
+        ${metric('🎿', 'کیفیت اسکی', top.ski)}
+        ${metric('🛡', 'ایمنی', top.safety)}
+        ${metric('❄️', 'وضعیت برف', top.snowScore)}
       </div>
       <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-sm font-bold">
         <span>🌨️ تازه: ${fmtCm(top.fresh24hCm)}</span>
         <span>💨 باد: ${fmtKmh(top.wind)}</span>
         <span>👁️ دید: ${fmtKm(top.visKm)}</span>
-        ${top.windowLabel ? `<span>⏰ ${esc(top.windowLabel)}</span>` : ''}
       </div>
-      ${v.safetyGate ? `<div class="mt-3 text-sm font-bold bg-black/25 rounded-xl px-3 py-2">🛡 شاخص کیفیت خوب است، اما ایمنی اجازه‌ی «برو» نمی‌دهد — جزئیات را ببینید.</div>` : ''}
-      ${!v.safetyGate && isNum(top.safety) && top.safety < 65 ? `<div class="mt-3 text-sm font-bold bg-black/25 rounded-xl px-3 py-2">🛡 ایمنی: نیازمند احتیاط (${faNum(top.safety)}) — رتبه‌ی بالا به‌تنهایی تضمین ایمنی نیست.</div>` : ''}
+      ${v.safetyGate ? `<div class="mt-3 text-sm font-bold bg-black/25 rounded-xl px-3 py-2">🛡 کیفیت خوب است، اما ایمنی اجازه‌ی «برو» نمی‌دهد — دلیلش را در «چرا این تصمیم؟» ببین.</div>` : ''}
+      ${!v.safetyGate && isNum(top.safety) && top.safety < 65 ? `<div class="mt-3 text-sm font-bold bg-black/25 rounded-xl px-3 py-2">🛡 ایمنی نیازمند احتیاط است — رتبه‌ی بالا به‌تنهایی تضمین ایمنی نیست.</div>` : ''}
       ${stale ? `<div class="mt-2 text-xs opacity-80">⚠️ بر اساس آخرین داده‌ی ذخیره‌شده</div>` : ''}
-      <div class="mt-2 text-xs opacity-75">شاخص‌ها برآوردی‌اند؛ عدد دقیق به معنای دقت علمی نیست.</div>
+      <button class="btn mt-4 w-full bg-white/20 hover:bg-white/30 font-black" data-action="goto-resort" data-resort="${esc(top.resortId)}">جزئیات کامل ${esc(top.nameFa)} ←</button>
     </div>
-    <div class="flex flex-col gap-2">${rows}</div>
-    <div class="mt-3 text-center">
-      <button class="btn btn-ghost text-sm" data-action="goto-resort" data-resort="${esc(top.resortId)}">نمایش جزئیات ${esc(top.nameFa)} ←</button>
-    </div>`;
+    ${table}`;
 }
 
 /** Week view: best resort per day + the single best (resort, day). */
@@ -264,53 +305,45 @@ function renderHeroWeek(weekRows = [], weekBest = null, allAvoid = false) {
   const best = allAvoid
     ? `<div class="verdict-avoid rounded-2xl p-4 md:p-5 text-white mb-4">
         <div class="text-xl font-black">❄️ در این هفته هیچ روز مناسبی پیدا نشد</div>
-        <div class="text-sm leading-6 opacity-95 mt-1">برای برف، «کی برف میاد؟» را تا ۱۶ روز آینده چک کنید.</div>
+        <div class="text-sm leading-6 opacity-95 mt-1">برای برف، «کی برف میاد؟» را تا ۱۶ روز آینده ببینید.</div>
       </div>`
     : weekBest
     ? `
     <div class="verdict-${weekBest.verdict.verdict} rounded-2xl p-4 md:p-5 text-white mb-4">
-      <div class="text-xs opacity-80 font-bold mb-1">⭐ بهترین روز هفته • ${weekBest.verdict.icon} ${esc(weekBest.verdict.label || '')}</div>
-      <button class="text-2xl font-black hover:underline" data-action="goto-resort-day" data-resort="${esc(weekBest.resortId)}" data-day="${weekBest.dayIndex}">
-        📍 ${esc(weekBest.nameFa)} — 📅 ${esc(fmtFull(weekBest.date))}
+      <div class="text-xs opacity-85 font-bold mb-1">⭐ بهترین روز هفته</div>
+      <button class="text-2xl font-black hover:underline text-right" data-action="goto-resort-day" data-resort="${esc(weekBest.resortId)}" data-day="${weekBest.dayIndex}">
+        📍 ${esc(weekBest.nameFa)} — ${esc(fmtFull(weekBest.date))}
       </button>
-      ${weekBest.windowLabel ? `<div class="font-bold mt-1">⏰ ساعت پیشنهادی: ${esc(weekBest.windowLabel)}</div>` : ''}
+      ${weekBest.windowLabel ? `<div class="font-bold mt-1">⏰ ${fmtWindow(weekBest.windowLabel)}</div>` : ''}
       <div class="flex flex-wrap gap-2 mt-2 text-xs font-bold">
-        ${(weekBest.reasons || []).map((r) => `<span class="bg-white/15 rounded-lg px-2 py-1">${esc(r)}</span>`).join('')}
+        ${(weekBest.reasons || []).slice(0, 3).map((r) => `<span class="bg-white/15 rounded-lg px-2 py-1">${faText(r)}</span>`).join('')}
       </div>
     </div>`
     : '';
   const rows = weekRows
     .map((r) => `
-      <button class="rank-row" data-action="goto-resort-day" data-resort="${esc(r.resortId)}" data-day="${r.dayIndex}" aria-label="نمایش ${esc(r.nameFa)} در ${esc(r.label)}">
-        <span class="font-bold w-28 text-right shrink-0">${esc(r.label)}<span class="block text-xs opacity-60 font-normal">${esc(r.dateShort)}</span></span>
-        <span class="font-black flex-1">${esc(r.nameFa)}</span>
-        <span class="text-xs opacity-70 tnum">🎿 ${faNum(r.ski)} • 🛡 ${faNum(r.safety)}</span>
-        <span class="text-lg">${(VERDICTS[r.verdict] || {}).icon || ''}</span>
-      </button>`)
+      <tr>
+        <td class="p-2 text-right font-black whitespace-nowrap">${esc(r.label)}<span class="block text-xs opacity-60 font-normal">${esc(r.dateShort)}</span></td>
+        <td class="p-2 text-right font-bold">
+          <button class="hover:underline" data-action="goto-resort-day" data-resort="${esc(r.resortId)}" data-day="${r.dayIndex}">${esc(r.nameFa)}</button>
+        </td>
+        <td class="p-2" title="${esc((VERDICTS[r.verdict] || {}).label || '')}">${(VERDICTS[r.verdict] || {}).icon || ''}</td>
+        <td class="p-2 tnum">${faNum(r.ski)}</td>
+        <td class="p-2 tnum">${faNum(r.safety)}</td>
+        <td class="p-2 tnum text-xs whitespace-nowrap">${r.windowLabel ? fmtWindow(r.windowLabel) : '—'}</td>
+      </tr>`)
     .join('');
   return `${best}
-    <div class="flex flex-col gap-2">${rows}</div>
-    <p class="meta-line mt-3 text-center">برای هر روز، بهترین پیست هفته انتخاب شده • شاخص‌ها برآوردی‌اند</p>`;
-}
-
-// ---------------------------------------------------------------- best pick
-export function renderBestPick(pick, { dateStr = '' } = {}) {
-  if (!pick) return '';
-  const v = pick.verdict || {};
-  return `
-    <div class="glass-card rounded-3xl p-5 relative overflow-hidden">
-      <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-l from-amber-400 via-orange-500 to-pink-500"></div>
-      <h2 class="section-title">⏳ اگر فقط یک روز فرصت داری</h2>
-      <button class="w-full text-right verdict-${v.verdict || 'caution'} rounded-2xl p-4" data-action="goto-pick" data-resort="${esc(pick.resortId)}" data-day="${pick.dayIndex}">
-        <div class="text-sm opacity-90 font-bold">پیشنهاد سیستم</div>
-        <div class="text-2xl font-black mt-1">📍 ${esc(pick.nameFa)} — 📅 ${esc(fmtFull(dateStr || pick.date))}</div>
-        ${pick.windowLabel ? `<div class="font-bold mt-1">⏰ ساعت پیشنهادی: ${esc(pick.windowLabel)}</div>` : ''}
-        <ul class="mt-2 text-sm font-bold flex flex-col gap-1">
-          ${(pick.reasons || []).map((r) => `<li>${esc(r)}</li>`).join('')}
-        </ul>
-      </button>
-      <p class="meta-line mt-2">بر اساس ترکیب کیفیت، ایمنی و برف در ۷ روز آینده • ${esc(v.label || '')}</p>
-    </div>`;
+    <div class="compare-wrap">
+      <table class="compare-table">
+        <thead><tr class="opacity-70">
+          <th class="p-2">روز</th><th class="p-2">پیست</th><th class="p-2">رأی</th>
+          <th class="p-2">🎿</th><th class="p-2">🛡</th><th class="p-2">⏰</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <p class="meta-line mt-2 text-center">برای هر روز، بهترین پیست انتخاب شده • اعداد برآوردی‌اند</p>`;
 }
 
 // ---------------------------------------------------------------- controls
@@ -321,25 +354,10 @@ export function renderPills(resorts = {}, ids = [], { active = '', favorites = [
       if (!r) return '';
       const fav = favorites.includes(id);
       return `
-      <span class="inline-flex items-center">
-        <button class="resort-pill ${id === active ? 'active' : ''}" role="tab" aria-selected="${id === active}" data-action="select-resort" data-resort="${esc(id)}">${esc(r.nameFa)}</button>
+      <span class="inline-flex items-center" role="presentation">
+        <button class="resort-pill ${id === active ? 'active' : ''}" aria-pressed="${id === active}" data-action="select-resort" data-resort="${esc(id)}">${esc(r.nameFa)}</button>
         <button class="star-btn ${fav ? 'fav' : ''}" data-action="toggle-fav" data-resort="${esc(id)}" title="${fav ? 'حذف از علاقه‌مندی' : 'علاقه‌مندی'}" aria-label="${fav ? 'حذف از علاقه‌مندی' : 'افزودن به علاقه‌مندی'} ${esc(r.nameFa)}" aria-pressed="${fav}">${fav ? '⭐' : '☆'}</button>
       </span>`;
-    })
-    .join('');
-}
-
-export function renderDaySelector(days = [], selected = 0) {
-  const dot = { go: '#22c55e', caution: '#f59e0b', avoid: '#ef4444' };
-  return days
-    .map((d) => {
-      const v = d.verdict || 'caution';
-      return `
-      <button class="day-btn ${d.dayIndex === selected ? 'active' : ''}" role="tab" aria-selected="${d.dayIndex === selected}" data-action="select-day" data-day="${d.dayIndex}">
-        <span class="text-xs opacity-80">${esc(d.label)}</span>
-        <span class="text-sm font-black whitespace-nowrap">${esc(d.dateShort)}</span>
-        <span class="verdict-dot" style="background:${dot[v] || dot.caution}" title="${esc((VERDICTS[v] || {}).label || '')}"></span>
-      </button>`;
     })
     .join('');
 }
@@ -398,8 +416,107 @@ export function renderTechnicalDetails(t = {}, { label = '' } = {}) {
 }
 
 // ---------------------------------------------------------------- resort detail
+/** Skeleton shown while the selected resort is still in flight. */
+export function renderDetailLoading(resortName = '') {
+  return `<div class="glass-card rounded-3xl p-6">
+    <div class="skeleton h-7 w-2/3 mb-3"></div>
+    <div class="skeleton h-16 mb-3"></div>
+    <div class="grid grid-cols-3 gap-2 mb-3">
+      <div class="skeleton h-16"></div><div class="skeleton h-16"></div><div class="skeleton h-16"></div>
+    </div>
+    <p class="text-sm opacity-60 text-center">در حال دریافت داده‌ی ${esc(resortName || 'پیست')}...</p>
+  </div>`;
+}
+
+/** Small labelled cell for the planning strip. */
+function planCell(icon, label, valueHtml) {
+  return `<div class="soft-card p-3">
+    <div class="text-xs opacity-70 font-bold">${icon} ${label}</div>
+    <div class="font-black mt-1 text-sm leading-6">${valueHtml}</div>
+  </div>`;
+}
+
+/** One compact table for all stations (replaces the stack of big cards). */
+function renderStationsTable(locations = [], verdictsByLoc = []) {
+  if (!locations.length) return '<p class="text-sm opacity-60">داده‌ای برای ایستگاه‌ها موجود نیست.</p>';
+  const rows = locations
+    .map((a, i) => {
+      if (!a || a.failed) {
+        return `<tr>
+          <td class="p-2 text-right font-bold whitespace-nowrap">ایستگاه ${faNum(i + 1)}</td>
+          <td colspan="8" class="p-2 text-xs opacity-60">داده دریافت نشد</td>
+        </tr>`;
+      }
+      const meta = VERDICTS[verdictsByLoc?.[i]?.verdict] || {};
+      return `<tr>
+        <td class="p-2 text-right font-bold whitespace-nowrap">${esc(a.nameFa)}<span class="block text-xs opacity-60 font-normal tnum">${faNum(a.alt)} m</span></td>
+        <td class="p-2" title="${esc(meta.label || '')}">${meta.icon || '—'}</td>
+        <td class="p-2 tnum">${faNum(a.ski?.score)}</td>
+        <td class="p-2 tnum">${faNum(a.safety?.score)}</td>
+        <td class="p-2 tnum">${faNum(a.snow?.score)}</td>
+        <td class="p-2 tnum whitespace-nowrap">${fmtTemp(a.temp)}</td>
+        <td class="p-2 tnum whitespace-nowrap">${a.wind === null || a.wind === undefined ? '—' : faNum(Math.round(a.wind))}</td>
+        <td class="p-2 tnum whitespace-nowrap">${a.fresh24hCm === null || a.fresh24hCm === undefined ? '—' : faNum(a.fresh24hCm)}</td>
+        <td class="p-2"><button class="btn btn-ghost text-xs px-2 py-1" data-action="open-chart" data-loc="${i}" aria-label="نمودار ساعتی ${esc(a.nameFa)}">📈</button></td>
+      </tr>`;
+    })
+    .join('');
+  return `<div class="compare-wrap">
+    <table class="compare-table station-table">
+      <thead><tr class="opacity-70">
+        <th class="p-2">ایستگاه</th><th class="p-2">رأی</th>
+        <th class="p-2" title="کیفیت اسکی">🎿</th><th class="p-2" title="ایمنی">🛡</th>
+        <th class="p-2" title="وضعیت برف">❄️</th>
+        <th class="p-2">دما</th><th class="p-2">باد</th><th class="p-2">تازه</th><th class="p-2" aria-label="نمودار ساعتی">📈</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>`;
+}
+
+/**
+ * The single "why?" block. Pros/cons/notes and the factor breakdown used to
+ * live in a separate analysis panel that repeated the same verdict, scores
+ * and disclaimers. They now live here, one click away from the answer.
+ */
+function renderWhyDetails({ verdict, why, confidence, dataQuality, risk, skiFactors, safetyFactors }) {
+  const dqLabel = dataQuality?.level === 'good' ? '✅ خوب' : dataQuality?.level === 'limited' ? '⚠️ محدود' : '🔴 ضعیف';
+  const list = (items) =>
+    `<ul class="why-list">${(items || []).map((x) => `<li>${faText(x)}</li>`).join('') || '<li class="opacity-60">—</li>'}</ul>`;
+  return `
+  <details class="snowf-details mb-4">
+    <summary>🧭 چرا این تصمیم؟ — نقاط قوت، ضعف و عوامل</summary>
+    <div class="details-body">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+        <div class="soft-card p-3"><h4 class="font-black text-sm mb-2">✅ نقاط قوت</h4>${list(why?.pros)}</div>
+        <div class="soft-card p-3"><h4 class="font-black text-sm mb-2">⚠️ نقاط ضعف</h4>${list(why?.cons)}</div>
+        <div class="soft-card p-3"><h4 class="font-black text-sm mb-2">📌 نکات</h4>${list(why?.notes)}</div>
+      </div>
+      <details class="snowf-details mt-3">
+        <summary>🔍 عددها از کجا می‌آیند؟ (عوامل کیفیت اسکی و ایمنی)</summary>
+        <div class="details-body grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div><h4 class="font-black text-sm mb-1">🎿 کیفیت اسکی</h4>${factorList(skiFactors)}</div>
+          <div><h4 class="font-black text-sm mb-1">🛡 ایمنی</h4>${factorList(safetyFactors)}</div>
+        </div>
+      </details>
+      <div class="flex flex-wrap gap-2 text-xs mt-3">
+        <span class="pill">🎯 پایه توصیه: <b>${esc(confidence?.label || 'نامشخص')}</b> <span class="opacity-70 tnum">(${faNum(confidence?.pct)}٪)</span></span>
+        <span class="pill">📡 کیفیت داده: <b>${dqLabel}</b></span>
+        <span class="pill">⛰️ ریسک جوی: <b>${risk?.icon || ''} ${esc(risk?.label || '')}</b> (برآورد)</span>
+      </div>
+      <p class="meta-line mt-2">«پایه توصیه» احتمال درست بودن پیش‌بینی نیست؛ فقط نشان می‌دهد داده‌های موجود چقدر کامل و تازه بوده‌اند.</p>
+      ${(confidence?.notes || []).length ? `<p class="meta-line mt-1">پایه پایین‌تر است چون: ${faText(confidence.notes.join(' • '))}</p>` : ''}
+      <p class="meta-line mt-1">⚠️ ${esc(RISK.disclaimer)}</p>
+    </div>
+  </details>`;
+}
+
 export function renderResortDetail(ctx = {}) {
-  const { resort, analysis, verdict, bestWindow, bestElev, why, confidence, trend, snowOpp, stale, updatedAt, lateDay, technical, technicalLabel } = ctx;
+  const {
+    resort, analysis, verdict, bestWindow, bestElev, why, confidence, trend, snowOpp,
+    stale, updatedAt, lateDay, technical, technicalLabel, dataQuality, risk, minSafety,
+    minSafetyZone, skiFactors, safetyFactors,
+  } = ctx;
   if (!analysis || analysis.failed) {
     return `<div class="glass-card rounded-3xl p-6 text-center">
       <div class="text-4xl mb-2">⚠️</div>
@@ -409,87 +526,74 @@ export function renderResortDetail(ctx = {}) {
     </div>`;
   }
   const v = verdict || { verdict: 'caution', icon: '🟡', label: '' };
-  const headLabel = v.verdict === 'avoid' && v.safetyGate ? '🔴 شرایط ایمنی نامناسب' : `${v.icon} ${v.label}`;
-  const summary = plainSummary({ resort, verdict: v, bestWindow });
-
-  // Best-elevation station first; the rest collapse behind a toggle.
-  const cards = (analysis.locations || [])
-    .map((a, i) => ({ a, i, html: a && !a.failed ? stationCard(a, resort, i, ctx) : failedStationCard(a, i) }));
-  const bestIdx = bestElev?.available ? (analysis.locations || []).findIndex((a) => a && !a.failed && a.zone === bestElev.zone) : 0;
-  const firstIdx = bestIdx >= 0 ? bestIdx : cards.length ? cards.findIndex((c) => c.a && !c.a.failed) : -1;
-  const first = cards[firstIdx]?.html || cards[0]?.html || '';
-  const rest = cards.filter((_, k) => k !== firstIdx).map((c) => c.html);
+  const summary = plainSummary({ resort, verdict: v });
+  const locs = analysis.locations || [];
+  const good = locs.filter((a) => a && !a.failed);
+  const stationCards = locs
+    .map((a, i) => (a && !a.failed ? stationCard(a, resort, i, ctx) : failedStationCard(a, i)))
+    .join('');
 
   return `
   <div class="fade-in">
-    <div class="verdict-${v.verdict} rounded-3xl p-5 md:p-6 mb-6">
+    <!-- ONE answer: verdict + plain summary + the three independent scores -->
+    <div class="verdict-${v.verdict} rounded-3xl p-5 md:p-6 mb-4">
       <div class="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <div class="text-sm opacity-90 font-bold">${esc(ctx.dateLabel || '')} • ${esc(resort.fullNameFa || resort.nameFa)}</div>
-          <div class="text-2xl md:text-3xl font-black mt-1">${esc(headLabel)}</div>
-          <div class="text-base font-bold mt-2 opacity-95">${esc(summary)}</div>
+          <div class="text-2xl md:text-3xl font-black mt-1">${v.icon} ${esc(v.label || '')}</div>
+          <div class="text-base font-bold mt-2 opacity-95">${faText(summary)}</div>
         </div>
-        <div class="flex gap-2">
-          <button class="bg-white/20 hover:bg-white/30 rounded-xl px-3 py-2 text-sm font-black" data-action="share-resort">اشتراک ↗</button>
-        </div>
+        <button class="bg-white/20 hover:bg-white/30 rounded-xl px-3 py-2 text-sm font-black" data-action="share-resort">اشتراک ↗</button>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
-        <div class="bg-white/15 rounded-2xl p-3">${barRow('🎿 شاخص کیفیت اسکی', analysis.ski, 'bar-ski')}</div>
-        <div class="bg-white/15 rounded-2xl p-3">${barRow('🛡 شاخص ایمنی', analysis.safety, 'bar-safety')}</div>
-        <div class="bg-white/15 rounded-2xl p-3">${barRow('❄️ شاخص کیفیت برف (برآورد)', analysis.snowScore, 'bar-snow')}</div>
+      <div class="grid grid-cols-3 gap-2 mt-4">
+        <div class="bg-white/15 rounded-2xl p-3">${barRow('🎿 کیفیت اسکی', analysis.ski, 'bar-ski')}</div>
+        <div class="bg-white/15 rounded-2xl p-3">${barRow('🛡 ایمنی', analysis.safety, 'bar-safety')}</div>
+        <div class="bg-white/15 rounded-2xl p-3">${barRow('❄️ وضعیت برف', analysis.snowScore, 'bar-snow')}</div>
       </div>
-      <p class="text-xs opacity-75 mt-2">شاخص‌ها برآوردی‌اند. ۸۰+ خوب • ۶۵+ قابل قبول • ۵۰+ متوسط • کمتر از ۳۵ نامناسب</p>
+      <p class="text-xs opacity-80 mt-2">هر سه از ۰ تا ۱۰۰ و برآوردی‌اند: کیفیت اسکی = تجربه‌ی کلی • وضعیت برف = جنس سطح • ایمنی = خطر جوی.</p>
+      ${v.safetyGate ? `<div class="mt-2 text-sm font-bold bg-black/25 rounded-xl px-3 py-2">🛡 ایمنی اجازه‌ی رأی «برو» نمی‌دهد${isNum(minSafety) ? ` — ضعیف‌ترین ایستگاه${minSafetyZone ? ` (${esc(minSafetyZone)})` : ''}: ${faNum(minSafety)}/۱۰۰` : ''}.</div>` : ''}
       ${stale ? `<div class="mt-2 text-xs font-bold">⚠️ آخرین داده ذخیره‌شده (${esc(fmtTime(updatedAt))}) — ${esc(ctx.staleNote || '')}</div>` : ''}
       ${lateDay ? `<div class="mt-2 text-sm font-bold bg-black/25 rounded-xl px-3 py-2">🌙 ساعات اسکی امروز تقریباً گذشته است — این تحلیل بر اساس کل روز است؛ برای برنامه‌ریزی، روزهای آینده را ببین.</div>` : ''}
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-      <div class="glass-card p-4">
-        <h3 class="font-black mb-2">⏰ بهترین بازه امروز</h3>
-        ${bestWindow?.available
-          ? `<div class="text-xl font-black accent-text tnum">${esc(faNum(bestWindow.label))}</div>
-             <div class="text-xs opacity-70 mt-1">میانگین شاخص ساعتی: ${faNum(bestWindow.avgScore)}</div>
-             <ul class="why-list mt-2">${(bestWindow.why || []).map((w) => `<li>• ${esc(w)}</li>`).join('')}</ul>`
-          : `<p class="text-sm opacity-70">${esc(bestWindow?.reason || 'نامشخص')}</p>`}
-      </div>
-      <div class="glass-card p-4">
-        <h3 class="font-black mb-2">🏔️ بهترین ارتفاع</h3>
-        ${bestElev?.available
-          ? `<div class="text-xl font-black accent-text">${esc(bestElev.nameFa)}</div>
-             <ul class="why-list mt-2">${(bestElev.reasons || []).map((w) => `<li>• ${esc(w)}</li>`).join('')}</ul>
-             <div class="flex gap-1 mt-2 flex-wrap">${(bestElev.ranking || []).map((r) => `<span class="pill text-xs">${esc(r.shortFa)}: <b class="tnum">${faNum(r.ski)}</b></span>`).join('')}</div>`
-          : `<p class="text-sm opacity-70">نامشخص</p>`}
-      </div>
-      <div class="glass-card p-4">
-        <h3 class="font-black mb-2">📊 روند و فرصت برف</h3>
-        <p class="text-sm font-bold">${esc(trend?.label || 'روند نامشخص')}</p>
-        ${trend?.detail ? `<p class="text-xs opacity-70">${esc(trend.detail)}</p>` : ''}
-        <div class="mt-3">${barRow('فرصت برف', snowOpp?.score ?? 0, 'bar-opp')}</div>
-        <p class="text-xs opacity-70 mt-1">${esc(snowOpp?.label || '')}</p>
-      </div>
+    <!-- Planning strip: the four answers people actually act on -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
+      ${planCell('⏰', 'بهترین بازه', bestWindow?.available ? fmtWindow(bestWindow.label) : esc(bestWindow?.reason || 'نامشخص'))}
+      ${planCell('🏔️', 'بهترین ارتفاع', bestElev?.available ? esc(bestElev.nameFa) : 'نامشخص')}
+      ${planCell('📈', 'روند', esc(trend?.label || 'روند نامشخص'))}
+      ${planCell('❄️', 'فرصت برف', `${faNum(snowOpp?.score ?? 0)} <span class="text-xs font-normal opacity-70">${esc(snowOpp?.label || '')}</span>`)}
     </div>
 
-    <div class="glass-card p-4 mb-6">
-      <h3 class="font-black mb-3">🕐 تایم‌لاین ساعات اسکی (۷ تا ۱۶)</h3>
+    <div class="glass-card p-4 mb-4">
+      <h3 class="font-black mb-2">🕐 ساعت‌های اسکی (۷ تا ۱۶)</h3>
       ${renderTimeline(ctx.timeline || [], bestWindow)}
-      <p class="meta-line mt-2">نوار زیر هر ساعت = شاخص آن ساعت (سبز: خوب، قرمز: ضعیف) • ستون پررنگ = بازه پیشنهادی</p>
+      <p class="meta-line mt-2">نوار هر ساعت = شاخص آن ساعت • کادر پررنگ = بازه پیشنهادی</p>
     </div>
 
-    <div class="mb-6">${renderTechnicalDetails(technical, { label: technicalLabel })}</div>
+    ${renderWhyDetails({ verdict: v, why, confidence, dataQuality, risk, skiFactors, safetyFactors })}
 
-    <div>${first}</div>
-    ${rest.length ? `
-    <details class="snowf-details my-4">
-      <summary>ایستگاه‌های دیگر (${faNum(rest.length)})</summary>
-      <div class="details-body">
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">${rest.join('')}</div>
+    <div class="glass-card p-4 mb-4">
+      <div class="flex items-center justify-between gap-2 flex-wrap mb-2">
+        <h3 class="font-black">🏔️ ایستگاه‌ها</h3>
+        <span class="text-xs opacity-60">${faNum(good.length)} از ${faNum(locs.length)} ایستگاه</span>
       </div>
-    </details>` : ''}
+      ${renderStationsTable(locs, ctx.verdictsByLoc)}
+      <p class="meta-line mt-2">🎿 کیفیت اسکی • 🛡 ایمنی • ❄️ وضعیت برف — همه از ۱۰۰</p>
+    </div>
+
+    <details class="snowf-details mb-4">
+      <summary>🔎 جزئیات هر ایستگاه (باد، دید، ریسک، لنز)</summary>
+      <div class="details-body">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">${stationCards}</div>
+      </div>
+    </details>
+
+    <div>${renderTechnicalDetails(technical, { label: technicalLabel })}</div>
   </div>`;
 }
 
 /** Plain-language one-liner: what a beginner should read first. */
-function plainSummary({ resort, verdict, bestWindow }) {
+function plainSummary({ resort, verdict }) {
   const name = resort?.nameFa || 'پیست';
   if (verdict.verdict === 'avoid') {
     const reason = (verdict.reasons || [])[0] || 'شرایط مساعد نیست';
@@ -497,12 +601,8 @@ function plainSummary({ resort, verdict, bestWindow }) {
       ? `${name}: ایمنی پایین است — رفتن توصیه نمی‌شود.`
       : `${name}: ${reason} — رفتن توصیه نمی‌شود.`;
   }
-  if (verdict.verdict === 'caution') {
-    const win = bestWindow?.available ? ` بهترین بازه: ${bestWindow.label}.` : '';
-    return `${name}: قابل اسکی است ولی با احتیاط.${win}`;
-  }
-  const win = bestWindow?.available ? ` بهترین بازه: ${bestWindow.label}.` : '';
-  return `${name}: شرایط مناسب است.${win}`;
+  if (verdict.verdict === 'caution') return `${name}: قابل اسکی است، ولی با احتیاط.`;
+  return `${name}: شرایط مناسب است.`;
 }
 
 function windStatus(w) {
@@ -523,7 +623,8 @@ function failedStationCard(a, i) {
 
 function stationCard(a, resort, locIdx, ctx) {
   const v = ctx.verdictsByLoc?.[locIdx] || { verdict: 'caution', icon: '🟡', label: 'نامشخص' };
-  const riskCls = { low: 'risk-low', moderate: 'risk-moderate', elevated: 'risk-elevated', high: 'risk-high' }[a.risk.band] || 'risk-moderate';
+  const risk = a.risk || { band: 'moderate', label: 'نامشخص', icon: '🟡', drivers: [] };
+  const riskCls = { low: 'risk-low', moderate: 'risk-moderate', elevated: 'risk-elevated', high: 'risk-high' }[risk.band] || 'risk-moderate';
   const flagPills = [];
   if (a.refreeze?.likely) flagPills.push(`<span class="pill pill-warn text-xs">🧊 ${esc(a.refreeze.label)}</span>`);
   if (a.rainOnSnow?.active) flagPills.push(`<span class="pill pill-bad text-xs">${esc(a.rainOnSnow.label)}</span>`);
@@ -532,75 +633,66 @@ function stationCard(a, resort, locIdx, ctx) {
   if (a.windLoading) flagPills.push(`<span class="pill pill-warn text-xs">🌬️ انباشت برف با باد (برآورد)</span>`);
 
   return `
-  <article class="glass-card rounded-3xl overflow-hidden">
-    <div class="p-4 verdict-${v.verdict} text-white">
-      <div class="flex justify-between items-center mb-2">
-        <span class="text-xl font-black">${v.icon} ${v.label}</span>
-        <span class="text-left bg-white/20 px-3 py-1 rounded-full"><span class="text-xl font-black tnum">${faNum(a.ski.score)}</span><span class="text-xs opacity-80">/۱۰۰</span></span>
+  <article class="soft-card overflow-hidden">
+    <div class="px-4 py-3 flex justify-between items-center gap-2 border-b" style="border-color: var(--border)">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-lg">${v.icon || '🟡'}</span>
+        <div class="min-w-0">
+          <h3 class="font-black truncate">${esc(a.nameFa)}</h3>
+          <span class="text-xs opacity-60 tnum dir-ltr">${faNum(a.alt)} m</span>
+        </div>
       </div>
-      <div class="flex gap-2 text-xs font-bold">
-        <span class="bg-white/15 rounded-lg px-2 py-1">🎿 ${faNum(a.ski.score)}</span>
-        <span class="bg-white/15 rounded-lg px-2 py-1">🛡 ${faNum(a.safety.score)}</span>
-        <span class="bg-white/15 rounded-lg px-2 py-1">❄️ ${faNum(a.snow.score)}</span>
+      <div class="flex items-center gap-1 text-xs font-black tnum">
+        <span class="pill text-xs" title="کیفیت اسکی">🎿 ${faNum(a.ski?.score)}</span>
+        <span class="pill text-xs" title="ایمنی">🛡 ${faNum(a.safety?.score)}</span>
+        <span class="pill text-xs" title="وضعیت برف">❄️ ${faNum(a.snow?.score)}</span>
+        <button class="btn btn-ghost text-xs px-2 py-1" data-action="open-chart" data-loc="${locIdx}" aria-label="نمودار ساعتی ${esc(a.nameFa)}">📈</button>
       </div>
     </div>
 
-    <div class="px-5 py-3 flex justify-between items-center border-b" style="border-color: var(--border)">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl accent-bg flex items-center justify-center shadow-lg" style="color: var(--accent-contrast)">
-          <i data-lucide="mountain" class="w-5 h-5" aria-hidden="true"></i>
-        </div>
-        <div>
-          <h3 class="font-black">${esc(a.nameFa)}</h3>
-          <span class="text-xs opacity-60 tnum dir-ltr">${faNum(a.alt)}m</span>
-        </div>
-      </div>
-      <button class="btn btn-ghost text-xs px-3" data-action="open-chart" data-loc="${locIdx}" aria-label="نمودار ساعتی ${esc(a.nameFa)}">📈 ساعتی</button>
-    </div>
+    ${flagPills.length ? `<div class="px-4 pt-3 flex flex-wrap gap-1">${flagPills.join('')}</div>` : ''}
 
-    ${flagPills.length ? `<div class="px-5 pt-3 flex flex-wrap gap-1">${flagPills.join('')}</div>` : ''}
-
-    <div class="p-5 text-center">
-      <div class="text-5xl font-black dir-ltr mb-1 tnum">${faNum(a.temp)}°</div>
+    <div class="p-4 text-center">
+      <div class="text-4xl font-black dir-ltr mb-1 tnum">${fmtTemp(a.temp)}</div>
       <div class="flex justify-center gap-3 text-sm opacity-60 dir-ltr mb-2 tnum">
-        <span>↓${faNum(a.tempMin)}°</span><span>↑${faNum(a.tempMax)}°</span>
+        <span>↓${fmtTemp(a.tempMin)}</span><span>↑${fmtTemp(a.tempMax)}</span>
       </div>
       <div class="inline-flex items-center gap-2 soft-card px-3 py-1.5 text-sm">
-        <span>احساس دما: <b class="tnum">${faNum(a.feelsLike)}°</b></span>
+        <span>احساس دما: <b class="tnum">${fmtTemp(a.feelsLike)}</b></span>
       </div>
     </div>
 
     <div class="grid grid-cols-4 gap-px border-y text-center" style="border-color: var(--border); background: var(--border)">
-      ${statCell('wind', fmtKmh(a.wind).replace(' km/h', ''), 'km/h باد')}
-      ${statCell('eye', a.visKm === null ? '—' : faNum(a.visKm, 1), 'km دید')}
-      ${statCell('snowflake', a.fresh24hCm === null ? '—' : faNum(a.fresh24hCm), 'cm تازه')}
-      ${statCell('cloud', a.cloud === null ? '—' : fmtPct(a.cloud), 'ابر')}
+      ${statCell('wind', a.wind === null || a.wind === undefined ? '—' : faNum(Math.round(a.wind)), 'km/h باد')}
+      ${statCell('eye', a.visKm === null || a.visKm === undefined ? '—' : faNum(a.visKm, 1), 'km دید')}
+      ${statCell('snowflake', a.fresh24hCm === null || a.fresh24hCm === undefined ? '—' : faNum(a.fresh24hCm), 'cm تازه')}
+      ${statCell('cloud', a.cloud === null || a.cloud === undefined ? '—' : fmtPct(a.cloud), 'ابر')}
     </div>
 
     <div class="p-4 flex flex-col gap-2 text-sm">
-      <div class="soft-card p-3 flex items-center justify-between gap-2">
-        <div><div class="font-black">💨 ${esc(windStatus(a.wind))} <span class="tnum text-xs opacity-70">(${fmtKmh(a.wind)}${a.gust !== null ? `، گاست ${faNum(a.gust)}` : ''})</span></div>
-        <div class="text-xs opacity-70 mt-1">${a.windDir ? `جهت: ${esc(a.windDir)} • ` : ''}${esc(a.lift)}</div></div>
+      <div class="soft-card p-3">
+        <div class="font-black">💨 ${esc(windStatus(a.wind))} <span class="tnum text-xs opacity-70">(${fmtKmh(a.wind)}${isNum(a.gust) ? `، گاست ${faNum(a.gust)}` : ''})</span></div>
+        <div class="text-xs opacity-70 mt-1">${a.windDir ? `جهت: ${esc(a.windDir)} • ` : ''}${esc(a.lift || '')}</div>
       </div>
       <div class="soft-card p-3">
-        <div class="font-black">❄️ ${esc(a.snow.label)} <span class="text-xs opacity-60">(برآورد)</span></div>
-        <div class="text-xs opacity-70 mt-1">عمق برف: <b class="tnum">${a.depthCm === null ? 'نامشخص' : fmtCm(a.depthCm)}</b> • برف تازه ۲۴ ساعته: <b class="tnum">${fmtCm(a.fresh24hCm)}</b></div>
+        <div class="font-black">❄️ ${esc(a.snow?.label || 'نامشخص')} <span class="text-xs opacity-60">(برآورد)</span></div>
+        <div class="text-xs opacity-70 mt-1">عمق برف: <b class="tnum">${a.depthCm === null || a.depthCm === undefined ? 'نامشخص' : fmtCm(a.depthCm)}</b> • برف تازه ۲۴ ساعته: <b class="tnum">${fmtCm(a.fresh24hCm)}</b></div>
       </div>
       <div class="soft-card p-3">
         <div class="flex items-center justify-between gap-2">
           <div class="font-black text-sm">⛰️ ریسک جوی کوهستان <span class="text-xs opacity-60">(برآورد)</span></div>
-          <span class="${riskCls} px-2 py-0.5 rounded-full text-xs font-black">${a.risk.icon} ${esc(a.risk.label)}</span>
+          <span class="${riskCls} px-2 py-0.5 rounded-full text-xs font-black">${risk.icon || ''} ${esc(risk.label || '')}</span>
         </div>
-        ${(a.risk.drivers || []).slice(0, 2).map((d) => `<div class="text-xs opacity-70 mt-1">• ${esc(d.label)}</div>`).join('')}
+        ${(risk.drivers || []).slice(0, 2).map((d) => `<div class="text-xs opacity-70 mt-1">• ${esc(d.label)}</div>`).join('')}
       </div>
       <div class="soft-card p-3 text-xs flex flex-wrap gap-x-4 gap-y-1 justify-between">
-        <span>🕶️ لنز: <b>${esc(a.lens.fa)}</b> <span class="opacity-60 dir-ltr">(${esc(a.lens.vlt)})</span></span>
+        <span>🕶️ لنز: <b>${esc(a.lens?.fa || '—')}</b> <span class="opacity-60 dir-ltr">(${esc(a.lens?.vlt || '')})</span></span>
         <span>☀️ UV <b class="tnum">${faNum(a.uv)}</b></span>
         <span>🌅 <b class="tnum">${esc(a.sunrise ? faNum(a.sunrise) : '—')}</b></span>
         <span>🌇 <b class="tnum">${esc(a.sunset ? faNum(a.sunset) : '—')}</b></span>
       </div>
       ${a.freezingReading?.text ? `<div class="soft-card p-3 text-xs"><span>${esc(a.freezingReading.text)}</span></div>` : ''}
-      ${(v.reasons || []).length ? `<div class="text-xs font-bold opacity-80">علت: ${esc(v.reasons.join(' • '))}</div>` : ''}
+      ${(v.reasons || []).length ? `<div class="text-xs font-bold opacity-80">علت: ${faText(v.reasons.join(' • '))}</div>` : ''}
     </div>
   </article>`;
 }
@@ -622,9 +714,9 @@ function renderTimeline(rows = [], bestWindow = null) {
       const pct = Math.max(0, Math.min(100, r.score ?? 0));
       const color = pct >= 65 ? '#22c55e' : pct >= 45 ? '#f59e0b' : '#ef4444';
       return `<div class="tl-cell ${inWin(r.hour) ? 'best' : ''}" role="listitem">
-        <div class="font-black tnum">${faNum(String(r.hour).padStart(2, '0'))}:۰۰</div>
+        <div class="font-black tnum"><span class="dir-ltr">${faNum(String(r.hour).padStart(2, '0'))}:۰۰</span></div>
         <div class="text-base">${snowIcon}</div>
-        <div class="tnum font-bold">${faNum(r.temp)}°</div>
+        <div class="tnum font-bold">${fmtTemp(r.temp)}</div>
         <div class="opacity-70 tnum">💨${faNum(r.wind)}</div>
         <div class="tl-bar"><span style="width:${pct}%;background:${color}"></span></div>
         <div class="font-black tnum" style="color:${color}">${faNum(r.score)}</div>
@@ -634,109 +726,63 @@ function renderTimeline(rows = [], bestWindow = null) {
 }
 
 // ---------------------------------------------------------------- forecast
+/**
+ * The 16-day rail. It is BOTH the forecast and the day selector: clicking a
+ * card selects that day for the detail below. This replaced a separate
+ * 7-day selector that duplicated the same days and verdicts.
+ */
 export function renderForecastStrip(days = [], selected = 0) {
   if (!days.length) return '<p class="text-sm opacity-60">داده پیش‌بینی موجود نیست.</p>';
   const icon = { go: '🟢', caution: '🟡', avoid: '🔴' };
+  const label = { go: 'مناسب', caution: 'احتیاط', avoid: 'نامناسب' };
   return days
     .map((d) => `
-      <button class="fc-card ${d.dayIndex === selected ? 'selected' : ''} ${d.isBest ? 'best' : ''}" data-action="select-day" data-day="${d.dayIndex}" aria-label="${esc(d.label)} ${esc(d.dateShort)}">
+      <button class="fc-card ${d.dayIndex === selected ? 'selected' : ''} ${d.isBest ? 'best' : ''}" role="tab" aria-selected="${d.dayIndex === selected}" data-action="select-day" data-day="${d.dayIndex}" aria-label="${esc(d.label)} ${esc(d.dateShort)} — ${esc(label[d.verdict] || '')}">
         <div class="text-xs font-bold opacity-70">${d.isBest ? '⭐ ' : ''}${esc(d.label)}</div>
         <div class="text-xs font-black">${esc(d.dateShort)}</div>
         <div class="text-xl my-1">${icon[d.verdict] || '⚪'}</div>
-        <div class="text-xs tnum font-bold">🎿${faNum(d.ski)} 🛡${faNum(d.safety)}</div>
-        <div class="text-xs opacity-70 tnum mt-1">❄️${faNum(d.fresh)}cm • ↓${faNum(d.tmin)}° ↑${faNum(d.tmax)}°</div>
+        <div class="text-xs tnum font-bold flex items-center justify-center gap-1">
+          <span class="dir-ltr">🎿${faNum(d.ski)}</span>
+          <span class="dir-ltr">🛡${faNum(d.safety)}</span>
+        </div>
+        <div class="text-xs opacity-70 tnum mt-1 flex items-center justify-center gap-1 flex-wrap">
+          <span class="dir-ltr">❄️${faNum(d.fresh)}cm</span>
+          <span class="dir-ltr">↓${faNum(d.tmin)}°</span>
+          <span class="dir-ltr">↑${faNum(d.tmax)}°</span>
+        </div>
       </button>`)
     .join('');
 }
 
 // ---------------------------------------------------------------- analysis
-const ANALYSIS_TABS = [
-  { id: 'today', label: 'امروز' },
-  { id: 'tomorrow', label: 'فردا' },
-  { id: 'week', label: 'هفته' },
-];
-
-export function renderAnalysisPanel(ctx = {}) {
-  const { verdict, why, confidence, dataQuality, risk, updatedAt, stale, resortName, dateLabel, skiFactors, safetyFactors, mode = 'today', technical } = ctx;
-  const v = verdict || { verdict: 'caution', icon: '🟡', label: '' };
-  const dqLabel = dataQuality?.level === 'good' ? '✅ خوب' : dataQuality?.level === 'limited' ? '⚠️ محدود' : '🔴 ضعیف';
-  return `
-  <div class="glass-card rounded-3xl p-5 md:p-6 relative overflow-hidden">
-    <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-l from-purple-500 via-pink-500 to-orange-500"></div>
-    <div class="flex items-center justify-between gap-3 flex-wrap mb-3">
-      <div class="flex items-center gap-3 flex-wrap">
-        <h2 class="section-title !mb-0">🧭 تحلیل تصمیم <span class="text-sm font-bold opacity-60">— ${esc(resortName || '')}، ${esc(dateLabel || '')}</span></h2>
-        ${verdictBadge(v.verdict, 'text-sm')}
-      </div>
-      ${segTabs(ANALYSIS_TABS, mode, 'analysis-mode')}
-    </div>
-    ${(isNum(ctx.ski) || isNum(ctx.safety)) ? `
-    <div class="flex flex-wrap gap-2 mb-3">
-      ${isNum(ctx.ski) ? scoreBadge('🎿', ctx.ski, skiLabel(ctx.ski)) : ''}
-      ${isNum(ctx.safety) ? scoreBadge('🛡', ctx.safety, safetyLabel(ctx.safety)) : ''}
-    </div>` : ''}
-    ${(isNum(ctx.minSafety) && isNum(ctx.safety) && ctx.minSafety < ctx.safety) ? `
-    <div class="soft-card p-3 mb-3 text-sm">
-      <b>⚠️ یکی از ایستگاه‌های این پیست شرایط ناامن‌تری دارد</b> (${esc(ctx.minSafetyZone || '')}: <span class="tnum">${faNum(ctx.minSafety)}/۱۰۰</span>) —
-      به همین دلیل رأی نهایی با بدترین ایستگاه هم محدود می‌شود.
-    </div>` : ''}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
-      <div class="soft-card p-3">
-        <h3 class="font-black text-sm mb-2">✅ نقاط قوت</h3>
-        <ul class="why-list">${(why?.pros || []).map((x) => `<li>${esc(x)}</li>`).join('') || '<li class="opacity-60">—</li>'}</ul>
-      </div>
-      <div class="soft-card p-3">
-        <h3 class="font-black text-sm mb-2">⚠️ نقاط ضعف</h3>
-        <ul class="why-list">${(why?.cons || []).map((x) => `<li>${esc(x)}</li>`).join('') || '<li class="opacity-60">—</li>'}</ul>
-      </div>
-      <div class="soft-card p-3">
-        <h3 class="font-black text-sm mb-2">📌 نکات</h3>
-        <ul class="why-list">${(why?.notes || []).map((x) => `<li>${esc(x)}</li>`).join('') || '<li class="opacity-60">—</li>'}</ul>
-      </div>
-    </div>
-    <details class="snowf-details mb-2">
-      <summary>🔍 جزئیات شاخص‌ها (چرا این عدد؟)</summary>
-      <div class="details-body">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div><h4 class="font-black text-sm mb-1">🎿 کیفیت اسکی</h4>${factorList(skiFactors)}</div>
-          <div><h4 class="font-black text-sm mb-1">🛡 ایمنی</h4>${factorList(safetyFactors)}</div>
-        </div>
-      </div>
-    </details>
-    <div class="flex flex-wrap gap-2 text-xs">
-      <span class="pill">🎯 پایه توصیه: <b>${esc(confidence?.label || 'نامشخص')}</b> <span class="opacity-70 tnum">(${faNum(confidence?.pct)}٪)</span></span>
-      <span class="pill">📡 کیفیت داده: <b>${dqLabel}</b></span>
-      <span class="pill">⛰️ ریسک جوی: <b>${risk?.icon || ''} ${esc(risk?.label || '')}</b> (برآورد)</span>
-    </div>
-    <p class="meta-line mt-2">«پایه توصیه» احتمال درست بودن پیش‌بینی نیست؛ فقط نشان می‌دهد داده‌های موجود چقدر کامل و تازه بوده‌اند.</p>
-    ${(confidence?.notes || []).length ? `<p class="meta-line mt-1">پایه پایین‌تر است چون: ${esc(confidence.notes.join(' • '))}</p>` : ''}
-    <p class="meta-line mt-1">⚠️ ${esc(RISK.disclaimer)}</p>
-  </div>`;
-}
-
-/** Week mode: 7-day decision table for ONE resort. */
-export function renderAnalysisWeek({ resortName = '', days = [], mode = 'week' } = {}) {
+/**
+ * Per-resort week table. It used to be a second analysis panel with its own
+ * today/tomorrow/week tabs — duplicating the detail's verdict and the
+ * forecast rail. It is now one collapsed table: the forecast rail is the
+ * primary day picker, this is the optional deep comparison.
+ */
+export function renderAnalysisWeek({ resortName = '', days = [] } = {}) {
   const icon = { go: '🟢', caution: '🟡', avoid: '🔴' };
   const allAvoid = days.length > 0 && days.every((d) => d.verdict === 'avoid');
   const caption = allAvoid
-    ? 'هیچ روزی این هفته رأی «برو» نگرفت — برای برف، «کی برف میاد؟» را تا ۱۶ روز آینده ببینید.'
-    : '⭐ بهترین روز هفته (بر اساس رأی + ترکیب شاخص‌ها) • ریسک و ایمنی در رأی لحاظ شده‌اند';
+    ? 'این هفته هیچ روزی رأی «برو» نگرفت — «کی برف میاد؟» را تا ۱۶ روز آینده ببینید.'
+    : '⭐ بهترین روز هفته • ریسک و ایمنی در رأی لحاظ شده‌اند';
   const body = days.length
-    ? `<div class="compare-wrap" style="border-radius:14px;border:1px solid var(--border)">
+    ? `<div class="compare-wrap">
       <table class="compare-table">
         <thead><tr class="opacity-70">
-          <th class="p-3">روز</th><th class="p-3">رأی</th><th class="p-3">🎿 کیفیت</th>
-          <th class="p-3">🛡 ایمنی</th><th class="p-3">🌨️ تازه</th><th class="p-3">⏰ بهترین بازه</th>
+          <th class="p-2">روز</th><th class="p-2">رأی</th><th class="p-2">🎿</th>
+          <th class="p-2">🛡</th><th class="p-2">🌨️ تازه</th><th class="p-2">⏰</th>
         </tr></thead>
         <tbody>
           ${days.map((d) => `
           <tr class="${d.isBest ? 'best-row' : ''}">
-            <td class="p-3 font-black whitespace-nowrap">${d.isBest ? '⭐ ' : ''}${esc(d.label)} <span class="block text-xs opacity-60 font-normal">${esc(d.dateShort)}</span></td>
-            <td class="p-3 text-lg" title="${esc((VERDICTS[d.verdict] || {}).label || '')}">${icon[d.verdict] || ''}</td>
-            <td class="p-3 tnum font-bold">${faNum(d.ski)}</td>
-            <td class="p-3 tnum font-bold">${faNum(d.safety)}</td>
-            <td class="p-3 tnum font-bold">${faNum(d.fresh)} cm</td>
-            <td class="p-3 tnum text-xs font-bold whitespace-nowrap">${d.windowLabel ? esc(faNum(d.windowLabel)) : '—'}</td>
+            <td class="p-2 font-black whitespace-nowrap">${d.isBest ? '⭐ ' : ''}${esc(d.label)}<span class="block text-xs opacity-60 font-normal">${esc(d.dateShort)}</span></td>
+            <td class="p-2 text-lg" title="${esc((VERDICTS[d.verdict] || {}).label || '')}">${icon[d.verdict] || ''}</td>
+            <td class="p-2 tnum font-bold">${faNum(d.ski)}</td>
+            <td class="p-2 tnum font-bold">${faNum(d.safety)}</td>
+            <td class="p-2 tnum font-bold whitespace-nowrap">${faNum(d.fresh)} cm</td>
+            <td class="p-2 tnum text-xs font-bold whitespace-nowrap">${d.windowLabel ? fmtWindow(d.windowLabel) : '—'}</td>
           </tr>`).join('')}
         </tbody>
       </table>
@@ -744,14 +790,10 @@ export function renderAnalysisWeek({ resortName = '', days = [], mode = 'week' }
     <p class="meta-line mt-2">${esc(caption)}</p>`
     : `<p class="text-sm opacity-60">داده‌ای برای هفته موجود نیست.</p>`;
   return `
-  <div class="glass-card rounded-3xl p-5 md:p-6 relative overflow-hidden">
-    <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-l from-purple-500 via-pink-500 to-orange-500"></div>
-    <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
-      <h2 class="section-title !mb-0">🧭 تحلیل هفته — ${esc(resortName || '')}</h2>
-      ${segTabs(ANALYSIS_TABS, mode, 'analysis-mode')}
-    </div>
-    ${body}
-  </div>`;
+  <details class="snowf-details">
+    <summary>📅 جدول هفته — ${esc(resortName || '')}</summary>
+    <div class="details-body">${body}</div>
+  </details>`;
 }
 
 function factorList(factors = []) {
@@ -760,7 +802,7 @@ function factorList(factors = []) {
     .map((f) => {
       const cls = (f.points || 0) > 0 ? 'factor-plus' : (f.points || 0) < 0 ? 'factor-minus' : 'factor-zero';
       const pts = (f.points || 0) > 0 ? `+${faNum(f.points)}` : faNum(f.points || 0);
-      return `<div class="factor-row"><span>${esc(f.label)}</span><span class="${cls} tnum">${pts}</span></div>`;
+      return `<div class="factor-row"><span>${faText(f.label)}</span><span class="${cls} tnum">${pts}</span></div>`;
     })
     .join('');
 }
@@ -864,7 +906,7 @@ export function renderRoad(road, roadName = '') {
   return `
   <div class="glass-card rounded-2xl p-4">
     <div class="banner ${cls}">${icon} مسیر ${esc(roadName)}: ${esc(road.label)}</div>
-    <ul class="why-list mt-2 text-sm">${(road.notes || []).map((n) => `<li>• ${esc(n)}</li>`).join('')}</ul>
+    <ul class="why-list mt-2 text-sm">${(road.notes || []).map((n) => `<li>• ${faText(n)}</li>`).join('')}</ul>
     <p class="meta-line mt-2">⚠️ ${esc(road.disclaimer || '')}</p>
   </div>`;
 }

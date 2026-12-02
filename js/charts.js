@@ -5,6 +5,7 @@
 
 import { hourlySkiScore } from './recommendation.js';
 import { isNum } from './weather.js';
+import { faNum } from './ui.js';
 
 let hourlyChart = null;
 
@@ -65,7 +66,16 @@ export function renderHourlyChart(canvas, hours = [], depthCm = null) {
   const textColor = dark ? '#e0e7ff' : '#1e293b';
   const gridColor = dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
 
-  hourlyChart = new window.Chart(canvas.getContext('2d'), {
+  // Canvas text inherits the page direction. In an RTL page that turns the
+  // tick "-5" into "5-" and "07:00" into "00:07". Force LTR drawing and
+  // format every tick with Persian digits.
+  const ctx = canvas.getContext('2d');
+  ctx.direction = 'ltr';
+  // Chart.js re-applies the page direction on every draw, so wrap each tick
+  // in a bidi isolate as well: "−۵" must never become "۵-".
+  const isolate = (s) => `\u2066${s}\u2069`;
+
+  hourlyChart = new window.Chart(ctx, {
     type: 'line',
     data: {
       labels,
@@ -78,12 +88,37 @@ export function renderHourlyChart(canvas, hours = [], depthCm = null) {
     },
     options: {
       responsive: true,
+      // Fill the fixed-height wrapper instead of growing to a square; the
+      // whole modal (including the x-axis) must fit on a laptop screen.
+      maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
-      plugins: { legend: { labels: { color: textColor } } },
+      plugins: {
+        legend: {
+          rtl: true,
+          textDirection: 'rtl',
+          labels: { color: textColor, font: { family: 'Vazirmatn' } },
+        },
+        tooltip: {
+          rtl: true,
+          textDirection: 'rtl',
+          callbacks: { label: (c) => `${c.dataset.label}: ${faNum(c.parsed.y)}` },
+        },
+      },
       scales: {
-        x: { ticks: { color: textColor, maxTicksLimit: 12 }, grid: { color: gridColor } },
-        y: { type: 'linear', display: true, position: 'left', ticks: { color: textColor }, grid: { color: gridColor } },
-        y1: { type: 'linear', display: true, position: 'right', min: 0, max: 100, ticks: { color: textColor }, grid: { drawOnChartArea: false } },
+        x: {
+          ticks: { color: textColor, maxTicksLimit: 12, callback: (v, i) => isolate(faNum(labels[i] || '')) },
+          grid: { color: gridColor },
+        },
+        y: {
+          type: 'linear', display: true, position: 'left',
+          ticks: { color: textColor, callback: (v) => isolate(faNum(v)) },
+          grid: { color: gridColor },
+        },
+        y1: {
+          type: 'linear', display: true, position: 'right', min: 0, max: 100,
+          ticks: { color: textColor, callback: (v) => isolate(faNum(v)) },
+          grid: { drawOnChartArea: false },
+        },
       },
     },
   });

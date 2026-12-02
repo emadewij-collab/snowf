@@ -63,7 +63,11 @@
 }
 .resort-pill:hover { opacity: 1; background: var(--bg-soft); }
 .resort-pill.active { background: var(--accent); color: var(--accent-contrast); opacity: 1; box-shadow: var(--card-shadow); }
-.star-btn { background: none; border: none; font-size: 1rem; line-height: 1; padding: 0.25rem; opacity: 0.6; }
+.star-btn {
+  background: none; border: none; font-size: 1rem; line-height: 1; padding: 0;
+  min-width: 32px; min-height: 44px; opacity: 0.6;
+  display: inline-flex; align-items: center; justify-content: center;
+}
 .star-btn.fav { opacity: 1; }
 .resort-pill.active .star-btn { color: inherit; }
 

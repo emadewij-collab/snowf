@@ -23,7 +23,7 @@ export const APP = {
   nameEn: 'SnowF',
   // Single source of truth for the app version. `package.json` must match
   // (verified by CI). The footer renders it at runtime — never hardcode it.
-  version: '3.2.0',
+  version: '3.3.0',
   timezone: 'Asia/Tehran',
   dataSource: 'Open-Meteo',
   forecastDays: 16,

@@ -33,7 +33,6 @@ const S = {
   resort: 'dizin',
   day: 0,
   heroMode: 'today', // today | tomorrow | week
-  analysisMode: 'today', // today | tomorrow | week
   favorites: [],
   compareOpen: false,
   snowOpen: false,
@@ -65,7 +64,6 @@ async function boot() {
 
   // Prefs + URL.
   S.heroMode = storeGet('heroMode', 'today');
-  S.analysisMode = storeGet('analysisMode', 'today');
   S.favorites = storeGet('favorites', []);
   S.resort = storeGet('resort', 'dizin');
   const url = new URLSearchParams(location.search);
@@ -103,6 +101,10 @@ async function boot() {
 }
 
 function setLoading(on) {
+  // The full-page spinner is only for a cold start. On a retry / background
+  // refresh the page already has content, so a spinner in the middle of it
+  // looks like a broken layout (and pushes the detail down).
+  on = on && !S.booted;
   $('loading').classList.toggle('hidden', !on);
   $('loading').classList.toggle('flex', on);
 }
@@ -460,11 +462,9 @@ function renderAll() {
   syncUrl();
   renderStaleBanner();
   renderHero();
-  renderBestPickSection();
   renderControls();
-  renderDaySelector();
-  renderDetail();
   renderForecast();
+  renderDetail();
   renderAnalysis();
   if (S.compareOpen) renderComparePanel();
   if (S.snowOpen) renderSnowPanel();
@@ -490,6 +490,10 @@ function renderStaleBanner() {
     el.classList.add('hidden');
     el.innerHTML = '';
   }
+}
+
+function heroSkeleton() {
+  return `<div class="skeleton h-28 mb-3"></div><div class="skeleton h-12 mb-2"></div><div class="skeleton h-12"></div>`;
 }
 
 function renderHero() {
@@ -520,6 +524,10 @@ function renderHero() {
         windowLabel: best.windowLabel,
       });
     }
+    if (!perDay.length && S.pending > 0) {
+      $('hero-body').innerHTML = heroSkeleton();
+      return;
+    }
     const weekBest = findBestPick(weekCandidates());
     const allAvoid = perDay.length > 0 && perDay.every((r) => r.verdict === 'avoid');
     $('hero-body').innerHTML = UI.renderHero({
@@ -535,6 +543,10 @@ function renderHero() {
       return { ...b.resort, verdict: b.verdict, windowLabel: b.bestWindow.available ? b.bestWindow.label : null };
     }).filter(Boolean)
   );
+  if (!ranked.length && S.pending > 0) {
+    $('hero-body').innerHTML = heroSkeleton();
+    return;
+  }
   const dateStr = ranked.length ? resortDate(ranked[0].resortId, day) : resortDate(S.order[0], day);
   const stale = ranked.some((r) => (S.wx[r.resortId] || []).some((x) => x && x.stale));
   $('hero-body').innerHTML = UI.renderHero({
@@ -545,40 +557,14 @@ function renderHero() {
   });
 }
 
-function renderBestPickSection() {
-  const cands = weekCandidates();
-  const pick = findBestPick(cands);
-  const el = $('best-pick');
-  if (!pick || pick.verdict.verdict === 'avoid') {
-    el.classList.add('hidden');
-    el.innerHTML = '';
-    return;
-  }
-  el.classList.remove('hidden');
-  el.innerHTML = UI.renderBestPick(pick, { dateStr: pick.date });
-}
-
-function renderDaySelector() {
-  const wrap = $('day-selector-wrap');
-  const days = [];
-  const idxs = [0, 1, 2, 3, 4, 5, 6];
-  if (S.day > 6) idxs.push(S.day);
-  for (const d of idxs) {
-    const b = analyze(S.resort, d);
-    const dateStr = b.resort.date || resortDate(S.resort, d);
-    days.push({
-      dayIndex: d,
-      label: UI.dayLabel(d, dateStr),
-      dateShort: dateStr ? UI.fmtDayMonth(dateStr) : '',
-      verdict: b.verdict?.verdict || 'caution',
-    });
-  }
-  $('day-selector').innerHTML = UI.renderDaySelector(days, S.day);
-  wrap.classList.remove('hidden');
-}
-
 function renderDetail() {
   const b = analyze(S.resort, S.day);
+  // A chunk may still be in flight. Show a skeleton instead of a scary
+  // "data not received" card (which then flips to real data a second later).
+  if (b.resort.failed && S.pending > 0) {
+    $('resort-detail').innerHTML = UI.renderDetailLoading(S.resorts[S.resort]?.nameFa || '');
+    return;
+  }
   const dateStr = b.resort.date || resortDate(S.resort, S.day);
   $('resort-detail').innerHTML = UI.renderResortDetail({
     resort: b.resort,
@@ -599,6 +585,12 @@ function renderDetail() {
     technical: b.technical,
     technicalLabel: dateStr ? UI.fmtDayMonth(dateStr) : '',
     dateLabel: `${UI.dayLabel(S.day, dateStr)}${dateStr ? ` • ${UI.fmtFull(dateStr)}` : ''}`,
+    dataQuality: b.dataQuality,
+    risk: b.resort.risk,
+    minSafety: b.resort.minSafety,
+    minSafetyZone: b.resort.minSafetyZone,
+    skiFactors: b.skiFactors,
+    safetyFactors: b.safetyFactors,
   });
 }
 
@@ -634,7 +626,9 @@ function renderForecast() {
     });
   }
   const top = rankDays(rankable, 1)[0];
-  if (top) {
+  // Never star a day the engine itself rates "avoid" — the marker would
+  // contradict the red card.
+  if (top && top.verdict.verdict !== 'avoid') {
     const f = days.find((d) => d.dayIndex === top.dayIndex);
     if (f) f.isBest = true;
   }
@@ -649,71 +643,45 @@ function renderForecast() {
 
 function renderAnalysis() {
   const el = $('analysis');
-  if (S.analysisMode === 'week') {
-    const days = [];
-    const rankable = [];
-    for (let d = 0; d < WEEK_DAYS; d++) {
-      const b = analyze(S.resort, d);
-      if (b.resort.failed) continue;
-      days.push({
-        dayIndex: d,
-        label: UI.dayLabel(d, b.resort.date),
-        dateShort: b.resort.date ? UI.fmtDayMonth(b.resort.date) : '',
-        verdict: b.verdict.verdict,
-        ski: b.resort.ski,
-        safety: b.resort.safety,
-        fresh: Math.round(b.resort.fresh24hCm || 0),
-        windowLabel: b.bestWindow.available ? b.bestWindow.label : null,
-      });
-      rankable.push({
-        dayIndex: d,
-        ski: b.resort.ski,
-        safety: b.resort.safety,
-        minSafety: b.resort.minSafety,
-        minSafetyZone: b.resort.minSafetyZone,
-        depthCm: b.resort.depthCm,
-        risk: b.resort.risk,
-        hardStops: b.resort.hardStops,
-      });
-    }
-    const top = rankDays(rankable, 1)[0];
-    // Never crown a day with ⭐ when it is not actually a GO — honesty rule.
-    if (top && top.verdict.verdict !== 'avoid') {
-      const f = days.find((d) => d.dayIndex === top.dayIndex);
-      if (f) f.isBest = true;
-    }
-    el.classList.remove('hidden');
-    el.innerHTML = UI.renderAnalysisWeek({ resortName: S.resorts[S.resort].nameFa, days, mode: S.analysisMode });
-    return;
+  const days = [];
+  const rankable = [];
+  for (let d = 0; d < WEEK_DAYS; d++) {
+    const b = analyze(S.resort, d);
+    if (b.resort.failed) continue;
+    days.push({
+      dayIndex: d,
+      label: UI.dayLabel(d, b.resort.date),
+      dateShort: b.resort.date ? UI.fmtDayMonth(b.resort.date) : '',
+      verdict: b.verdict.verdict,
+      ski: b.resort.ski,
+      safety: b.resort.safety,
+      fresh: Math.round(b.resort.fresh24hCm || 0),
+      windowLabel: b.bestWindow.available ? b.bestWindow.label : null,
+    });
+    rankable.push({
+      dayIndex: d,
+      ski: b.resort.ski,
+      safety: b.resort.safety,
+      minSafety: b.resort.minSafety,
+      minSafetyZone: b.resort.minSafetyZone,
+      depthCm: b.resort.depthCm,
+      risk: b.resort.risk,
+      hardStops: b.resort.hardStops,
+    });
   }
-  const day = S.analysisMode === 'tomorrow' ? 1 : 0;
-  const b = analyze(S.resort, day);
-  if (b.resort.failed) {
+  if (!days.length) {
     el.classList.add('hidden');
     el.innerHTML = '';
     return;
   }
-  const dateStr = b.resort.date || resortDate(S.resort, day);
+  const top = rankDays(rankable, 1)[0];
+  // Never crown a day with ⭐ when it is not actually a GO — honesty rule.
+  if (top && top.verdict.verdict !== 'avoid') {
+    const f = days.find((d) => d.dayIndex === top.dayIndex);
+    if (f) f.isBest = true;
+  }
   el.classList.remove('hidden');
-  el.innerHTML = UI.renderAnalysisPanel({
-    verdict: b.verdict,
-    why: b.why,
-    confidence: b.confidence,
-    dataQuality: b.dataQuality,
-    risk: b.resort.risk,
-    updatedAt: b.updatedAt,
-    stale: b.stale,
-    technical: b.technical,
-    resortName: b.resort.nameFa,
-    dateLabel: `${UI.dayLabel(day, dateStr)}${dateStr ? `، ${UI.fmtDayMonth(dateStr)}` : ''}`,
-    ski: b.resort.ski,
-    safety: b.resort.safety,
-    minSafety: b.resort.minSafety,
-    minSafetyZone: b.resort.minSafetyZone,
-    skiFactors: b.skiFactors,
-    safetyFactors: b.safetyFactors,
-    mode: S.analysisMode,
-  });
+  el.innerHTML = UI.renderAnalysisWeek({ resortName: S.resorts[S.resort].nameFa, days });
 }
 
 function renderComparePanel() {
@@ -863,10 +831,6 @@ function onClick(e) {
     S.heroMode = t.dataset.mode;
     storeSet('heroMode', S.heroMode);
     renderHero();
-  } else if (action === 'analysis-mode') {
-    S.analysisMode = t.dataset.mode;
-    storeSet('analysisMode', S.analysisMode);
-    renderAnalysis();
   }
 }
 
@@ -926,14 +890,17 @@ async function openChart(locIdx) {
   }
   const dateStr = b.resort.date;
   $('modal-title').textContent = `نمودار ساعتی — ${a.nameFa}${dateStr ? ` (${UI.fmtDayMonth(dateStr)})` : ''}`;
+  // Show the dialog FIRST: Chart.js measures its parent, and a display:none
+  // parent measures 0×0, which leaves the canvas blank.
+  $('hourly-modal').classList.remove('hidden');
+  $('hourly-modal').classList.add('flex');
   const canvas = $('hourly-chart');
   const ok = renderHourlyChart(canvas, a._hours, a.depthCm);
   if (!ok) {
+    closeModal();
     UI.toast('خطا در رسم نمودار');
     return;
   }
-  $('hourly-modal').classList.remove('hidden');
-  $('hourly-modal').classList.add('flex');
   // Move focus into the dialog so keyboard users are not left behind.
   const close = $('btn-close-modal');
   if (close) close.focus();
