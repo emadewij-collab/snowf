@@ -50,6 +50,8 @@ const S = {
   day: 0,
   favorites: [],
   compareSort: 'default',
+  snowOpen: false,
+  snowScope: 'all',
   wx: {}, // resortId -> [station result { data, updatedAt, stale, grid } | { error }]
   road: {}, // resortId -> road result
   memo: new Map(),
@@ -350,6 +352,7 @@ function applyRouteState(route) {
       S.resort = route.resortId;
       storeSet('resort', S.resort);
     }
+    S.snowOpen = route.snow === true;
   } else if (route.name === 'compare') {
     if (Number.isInteger(route.day) && route.day >= 0 && route.day < APP.forecastDays) S.day = route.day;
     else if (route.day === undefined) S.day = 0;
@@ -541,11 +544,26 @@ function renderForecast() {
   el.innerHTML = Views.renderForecastResortSection(model, { resorts: S.resorts, order: S.order });
   if (week) week.innerHTML = Views.renderWeekOverview(model.weekRows);
   if (snow) {
-    snow.innerHTML = Views.renderSnowOutlook(model.snowDays, {
+    if (S.snowScope !== 'all' && !S.order.includes(S.snowScope)) S.snowScope = 'all';
+    snow.innerHTML = Views.renderSnowQuestion(model, {
+      open: S.snowOpen,
+      scope: S.snowScope,
+      resorts: S.resorts,
+      order: S.order,
+      horizonDays: APP.forecastDays,
+    }) + Views.renderSnowOutlook(model.snowDays, {
       resortName: model.selectedResortName,
       horizonDays: APP.forecastDays,
     });
   }
+}
+
+/** Keep the forecast hash in sync with the open snow section + selected resort. */
+function syncForecastRoute() {
+  if (S.route?.name !== 'forecast') return;
+  const hash = routeToHash({ name: 'forecast', resortId: S.resort, snow: S.snowOpen });
+  try { history.replaceState(null, '', hash); } catch { /* ignore */ }
+  S.route = normalizeRoute(parseRoute(hash));
 }
 
 function renderHeaderStatus() {
@@ -621,10 +639,23 @@ function onClick(e) {
     if (!S.resorts[id]) return;
     S.resort = id;
     storeSet('resort', id);
+    syncForecastRoute();
     renderForecast();
-    if (S.route?.name === 'forecast') {
-      try { history.replaceState(null, '', routeToHash({ name: 'forecast', resortId: id })); } catch { /* ignore */ }
+  } else if (action === 'toggle-snow') {
+    S.snowOpen = !S.snowOpen;
+    syncForecastRoute();
+    renderForecast();
+    if (S.snowOpen) {
+      const panel = $('snow-panel');
+      if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+  } else if (action === 'snow-scope') {
+    const scope = t.dataset.scope;
+    if (scope !== 'all' && !S.resorts[scope]) return;
+    S.snowScope = scope;
+    S.snowOpen = true;
+    syncForecastRoute();
+    renderForecast();
   } else if (action === 'goto-resort') {
     const id = t.dataset.resort;
     if (!S.resorts[id]) return;

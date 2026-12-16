@@ -42,8 +42,11 @@ export function parseRoute(hash = '') {
     return day !== null ? { name: 'compare', day } : { name: 'compare' };
   }
   if (head === 'forecast') {
-    const out = { name: 'forecast', day: query.get('day') };
+    const day = parseDay(query.get('day'));
+    const out = { name: 'forecast' };
+    if (day !== null) out.day = day;
     if (query.get('resort')) out.resortId = query.get('resort');
+    if (query.get('snow') === '1') out.snow = true;
     return out;
   }
   if (head === 'about') return { name: 'about' };
@@ -68,7 +71,7 @@ export function routeToHash(route = { name: 'home' }) {
     case 'compare':
       return withDay('#/compare');
     case 'forecast':
-      return withDay('#/forecast', { resort: route.resortId || '' });
+      return withDay('#/forecast', { resort: route.resortId || '', snow: route.snow ? '1' : '' });
     case 'about':
       return '#/about';
     case 'home':

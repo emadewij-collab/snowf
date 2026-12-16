@@ -55,6 +55,95 @@ function metricBox(label, valueHtml, { cls = '', note = '' } = {}) {
   </div>`;
 }
 
+// ---------------------------------------------------------------- weather pictograms
+function snowflakeSvg(size = 24) {
+  return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M16 4v24M5.2 10l21.6 12M26.8 10L5.2 22"/>
+    <path d="M16 8.5l-2.6-2.2M16 8.5l2.6-2.2M16 23.5l-2.6 2.2M16 23.5l2.6 2.2"/>
+    <path d="M9.2 12.8l.4-3.4M9.2 12.8l-3.2-.8M22.8 19.2l-.4 3.4M22.8 19.2l3.2.8"/>
+    <path d="M22.8 12.8l-.4-3.4M22.8 12.8l3.2-.8M9.2 19.2l.4 3.4M9.2 19.2l-3.2.8"/>
+  </svg>`;
+}
+
+function skySvg(sky, size = 24) {
+  const base = `viewBox="0 0 32 32" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
+  const cloud = (x = 0, y = 0, fill = '#ffffff') =>
+    `<path transform="translate(${x} ${y})" d="M8 24h13.5a4.3 4.3 0 0 0 .6-8.55A5.8 5.8 0 0 0 11.2 14 4.6 4.6 0 0 0 8 24Z" fill="${fill}" stroke="currentColor"/>`;
+  switch (sky) {
+    case 'sunny':
+      return `<svg ${base}>
+        <circle cx="16" cy="16" r="5.2" fill="#f4d47c" stroke="#b78828"/>
+        <path d="M16 3.5v3M16 25.5v3M3.5 16h3M25.5 16h3M7.2 7.2l2.1 2.1M22.7 22.7l2.1 2.1M24.8 7.2l-2.1 2.1M9.3 22.7l-2.1 2.1"/>
+      </svg>`;
+    case 'partly':
+      return `<svg ${base}>
+        <circle cx="21.5" cy="11.5" r="4.2" fill="#f4d47c" stroke="#b78828"/>
+        <path d="M21.5 3.5v2M29 11.5h-2M27 5.5l-1.5 1.5M27 17.5l-1.5-1.5"/>
+        ${cloud(-1, 1.5)}
+      </svg>`;
+    case 'cloudy':
+      return `<svg ${base}>
+        ${cloud(2, -2, '#dbeefa')}
+        ${cloud(-1, 3, '#ffffff')}
+      </svg>`;
+    case 'snow':
+      return `<svg ${base}>
+        ${cloud(-1, -2)}
+        <path d="M9 27v3M7.6 27.8l2.8 1.6M10.4 27.8l-2.8 1.6M16 27v3M14.6 27.8l2.8 1.6M17.4 27.8l-2.8 1.6M23 27v3M21.6 27.8l2.8 1.6M24.4 27.8l-2.8 1.6" stroke="#2b7bb9" stroke-width="1.4"/>
+      </svg>`;
+    case 'rain':
+      return `<svg ${base}>
+        ${cloud(-1, -3)}
+        <path d="M10 26l-1.4 3.2M16.5 26l-1.4 3.2M23 26l-1.4 3.2" stroke="#2b7bb9" stroke-width="1.8"/>
+      </svg>`;
+    case 'fog':
+      return `<svg ${base}>
+        ${cloud(-1, -3)}
+        <path d="M7 26h18M10 29.5h12"/>
+      </svg>`;
+    default:
+      return `<svg ${base} stroke-dasharray="3 3">
+        <circle cx="16" cy="16" r="10.5"/>
+        <path d="M13 12.8a3.2 3.2 0 1 1 4.6 2.9c-1 .5-1.6 1.1-1.6 2.3M16 21.5v.2" stroke-dasharray="0"/>
+      </svg>`;
+  }
+}
+
+function skyIcon(weather, size = 24) {
+  const sky = weather?.sky || 'unknown';
+  const label = weather?.skyLabel || 'نامشخص';
+  return `<span class="weather-icon sky-${esc(sky)}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${skySvg(sky, size)}</span>`;
+}
+
+function windSvg(weather, size = 24) {
+  const bars = Math.max(0, Math.min(3, Number(weather?.windBars) || 0));
+  const heights = [4, 7, 10];
+  const barRects = heights
+    .map((h, i) => `<rect x="${23 + i * 3}" y="${22 - h}" width="2.1" height="${h}" rx="1" fill="${i < bars ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1"/>`)
+    .join('');
+  return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3.5 10h12a3 3 0 1 0-3-3"/>
+    <path d="M3.5 15h15a3.2 3.2 0 1 1-3.2 3.2"/>
+    <path d="M3.5 20h9"/>
+    ${barRects}
+  </svg>`;
+}
+
+function windIcon(weather, size = 24) {
+  const label = weather?.windLabel || 'نامشخص';
+  const level = weather?.windLevel || 'unknown';
+  return `<span class="weather-icon wind-icon wind-${esc(level)}" role="img" aria-label="باد ${esc(label)}" title="باد ${esc(label)}">${windSvg(weather, size)}</span>`;
+}
+
+function weatherInline(weather, { size = 22, windSpeed = null, compact = false } = {}) {
+  if (!weather) return '';
+  const speed = isNum(windSpeed) ? ` <span class="dir-ltr tnum">${faNum(Math.round(windSpeed))}</span>` : '';
+  return `<span class="weather-inline${compact ? ' compact' : ''}">
+    <span class="weather-pill">${skyIcon(weather, size)}<span>${esc(weather.skyLabel || 'نامشخص')}</span></span>
+    <span class="weather-pill">${windIcon(weather, size)}<span>باد ${esc(weather.windLabel || 'نامشخص')}${speed}</span></span>
+  </span>`;
+}
+
 // ---------------------------------------------------------------- chrome
 export function renderLastUpdate(freshness = {}, { offline = false } = {}) {
   const f = freshness || {};
@@ -111,6 +200,7 @@ export function renderBestPickCard(model = {}) {
         <span class="muted">${b.regionFa ? esc(b.regionFa) : ''}${b.basics?.accessFa ? ` • ${esc(b.basics.accessFa)}` : ''}</span>
       </div>
       ${statusLine(b.status)}
+      <div class="best-weather">${weatherInline(b.weather, { size: 22 })}</div>
       <div class="metrics-grid best-metrics">
         ${metricBox('کیفیت اسکی', faNum(b.ski), { note: 'برآورد' })}
         ${metricBox('ایمنی', faNum(b.safety), { note: 'برآورد' })}
@@ -145,6 +235,7 @@ function resortCard(card, { favorites = [] } = {}) {
       ${statusBadge(c.status, { compact: true })}
       <p class="status-explain">${esc(c.status.explanation)}</p>
     </div>
+    <div class="resort-card-weather">${weatherInline(c.weather, { size: 18, compact: true })}</div>
     <dl class="mini-metrics">
       <div><dt>کیفیت اسکی</dt><dd class="tnum">${faNum(c.ski)}</dd></div>
       <div><dt>ایمنی</dt><dd class="tnum">${faNum(c.safety)}</dd></div>
@@ -176,6 +267,7 @@ function dayCard(d, { selected = false, mode = 'select', resortId = '' } = {}) {
   return `<button type="button" class="day-card${selected ? ' is-selected' : ''}${d.isBest ? ' is-best' : ''} status-edge-${esc(d.status.id)}" ${actionAttrs} aria-pressed="${selected}" title="${esc(title)}">
     <span class="day-card-head"><span class="day-card-title">${d.isBest ? '⭐ ' : ''}${esc(label)}</span><span class="day-card-date">${esc(dateShort)}</span></span>
     ${statusBadge(d.status, { compact: true })}
+    <span class="day-card-weather">${weatherInline(d.weather, { size: 16, compact: true })}</span>
     <span class="day-card-metrics">
       <span class="dir-ltr tnum">🎿 ${faNum(d.ski)}</span>
       <span class="dir-ltr tnum">🛡 ${faNum(d.safety)}</span>
@@ -192,7 +284,10 @@ export function renderHomeForecast(model = {}) {
         <h2>پیش‌بینی ${esc(model.forecastResortName || 'روزهای آینده')}</h2>
         <p class="muted">${faNum(VIEW.homeForecastDays)} روز آینده — برای جزئیات روی هر روز بزن</p>
       </div>
-      <a class="link-btn" href="#/forecast">پیش‌بینی کامل</a>
+      <div class="head-links">
+        <a class="link-btn" href="#/forecast?snow=1">کی برف میاد؟</a>
+        <a class="link-btn" href="#/forecast">پیش‌بینی کامل</a>
+      </div>
     </div>
     ${forecast.length
       ? `<div class="day-row">${forecast.map((d) => dayCard(d, { mode: 'goto', resortId: model.forecastResortId })).join('')}</div>`
@@ -357,10 +452,35 @@ export function renderResortDetailView(model = {}, { road = null, roadName = '',
     </div>
   </article>`;
 
+  const skyHints = {
+    sunny: 'آسمان صاف است',
+    partly: 'کمی ابری است',
+    cloudy: 'آسمان ابری است',
+    snow: 'بارش برف پیش‌بینی می‌شود',
+    rain: 'بارش باران پیش‌بینی می‌شود',
+    fog: 'دید پایین است',
+    unknown: 'وضعیت هوا نامشخص است',
+  };
   const weather = safe ? `<section class="card">
     <div class="section-head">
       <h2>شرایط جوی</h2>
       ${provenanceBadge('model')}
+    </div>
+    <div class="weather-now">
+      <div class="weather-now-item">
+        <span class="weather-now-icon">${skyIcon(m.weather, 48)}</span>
+        <div>
+          <strong>${esc(m.weather?.skyLabel || 'نامشخص')}</strong>
+          <span class="muted small">${esc(skyHints[m.weather?.sky] || skyHints.unknown)}</span>
+        </div>
+      </div>
+      <div class="weather-now-item">
+        <span class="weather-now-icon">${windIcon(m.weather, 44)}</span>
+        <div>
+          <strong>باد ${esc(m.weather?.windLabel || 'نامشخص')}</strong>
+          <span class="muted small">${isNum(m.wind) ? `<span class="dir-ltr tnum">${faNum(Math.round(m.wind))} km/h</span>` : DASH}${isNum(m.gust) ? ` • گاست <span class="dir-ltr tnum">${faNum(Math.round(m.gust))} km/h</span>` : ''}</span>
+        </div>
+      </div>
     </div>
     <div class="weather-grid">
       ${metricBox('دما', fmtTemp(m.temp))}
@@ -488,9 +608,10 @@ export function renderCompareView(model = {}) {
         ${statusBadge(r.status, { compact: true })}
       </div>
       <p class="status-explain">${esc(r.status.explanation)}</p>
+      <div class="compare-weather">${weatherInline(r.weather, { size: 18, compact: true })}</div>
       <div class="compare-metrics">
         ${cell('❄️ برف تازه ۲۴ساعته', fmtCm(r.fresh24hCm), best.fresh)}
-        ${cell('💨 باد', fmtWind(r.wind), best.wind, 'wind')}
+        ${cell('باد', `<span class="compare-wind">${windIcon(r.weather, 18)} ${fmtWind(r.wind)}</span><span class="wind-note">${esc(r.weather?.windLabel || 'نامشخص')}</span>`, best.wind, 'wind')}
         ${cell('🎿 کیفیت اسکی', faNum(r.ski), best.ski)}
         ${cell('🛡 ایمنی', faNum(r.safety), best.safety)}
       </div>
@@ -552,6 +673,7 @@ export function renderWeekOverview(weekRows = []) {
       <div class="week-card-head"><span class="day-card-title">${esc(label)}</span><span class="day-card-date">${esc(dateShort)}</span></div>
       ${statusBadge(row.status, { compact: true })}
       <a class="week-best" href="${resortHref(b.resortId)}">${esc(b.nameFa)}</a>
+      <div class="week-weather">${weatherInline(b.weather, { size: 18, compact: true })}</div>
       <div class="week-metrics tnum"><span class="dir-ltr">🎿 ${faNum(b.ski)}</span><span class="dir-ltr">🛡 ${faNum(b.safety)}</span></div>
       ${b.window?.available ? `<span class="muted small">${fmtWindow(b.window.label)}</span>` : ''}
     </article>`;
@@ -576,10 +698,90 @@ export function renderSnowOutlook(snowDays = [], { resortName = '', horizonDays 
     return `<button type="button" class="card snow-card status-edge-${esc(d.status.id)}" data-action="goto-resort-day" data-resort="${esc(d.resortId || '')}" data-day="${d.dayIndex}">
       <span class="day-card-head"><span class="day-card-title">${medal ? `${medal} ` : ''}${esc(label)}</span><span class="day-card-date">${esc(dateShort)}</span></span>
       <span class="snow-amount tnum">${d.fresh >= 1 ? `${faNum(d.fresh)} <span class="unit">cm برف</span>` : `<span class="dir-ltr">${faNum(d.prob)}٪</span> <span class="unit">احتمال بارش برفی</span>`}</span>
+      ${d.weather ? `<span class="snow-weather">${weatherInline(d.weather, { size: 16, compact: true })}</span>` : ''}
       <span class="snow-meta tnum"><span class="dir-ltr">🎿 ${faNum(d.ski)}</span> <span class="dir-ltr">🛡 ${faNum(d.safety)}</span> <span class="dir-ltr">فرصت برف ${faNum(d.oppScore)}</span></span>
       ${statusBadge(d.status, { compact: true })}
     </button>`;
   }).join('');
   return `<div class="section-head"><div><h2>${title} ${esc(resortName)}</h2><p class="muted">بر اساس برفِ سردِ پیش‌بینی‌شده و شرایط باد و دما</p></div></div>
     <div class="snow-grid">${cards}</div>`;
+}
+
+/**
+ * The interactive «کی برف میاد؟ / برف کو؟» section.
+ * Answers over the full 16-day horizon, across all resorts or one resort.
+ * Only days with a real snow signal (from buildForecastModel) are listed.
+ */
+export function renderSnowQuestion(model = {}, { open = false, scope = 'all', resorts = {}, order = [], horizonDays = APP.forecastDays } = {}) {
+  const validScope = scope === 'all' || (Array.isArray(order) && order.includes(scope)) ? scope : 'all';
+  const scopeName = resorts[validScope]?.nameFa || '';
+  const entries = validScope === 'all'
+    ? model.snowAll || []
+    : (model.snowByResort || {})[validScope] || [];
+
+  const chips = [
+    `<button type="button" class="chip-btn${validScope === 'all' ? ' is-active' : ''}" data-action="snow-scope" data-scope="all" aria-pressed="${validScope === 'all'}">همه پیست‌ها</button>`,
+    ...(order || []).map((id) => `<button type="button" class="chip-btn${validScope === id ? ' is-active' : ''}" data-action="snow-scope" data-scope="${esc(id)}" aria-pressed="${validScope === id}">${esc(resorts[id]?.nameFa || id)}</button>`),
+  ].join('');
+
+  let answer = '';
+  if (open) {
+    if (!entries.length) {
+      const target = validScope === 'all' ? 'هیچ‌کدام از پیست‌ها' : esc(scopeName || 'این پیست');
+      const noData = model.snowScanned === 0;
+      answer = `<div class="snow-summary">
+        <span class="snow-summary-icon">${snowflakeSvg(28)}</span>
+        <div>
+          ${noData
+            ? `<strong>داده‌ای برای بررسی بارش برف در ${faNum(horizonDays)} روز آینده در دسترس نیست.</strong>
+               <p class="muted small">بدون داده‌ی هواشناسی نمی‌توان گفت برف می‌آید یا نه؛ به‌جای حدس زدن، «نامشخص» می‌ماند.</p>`
+            : `<strong>تا ${faNum(horizonDays)} روز آینده برای ${target} برف قابل توجهی پیش‌بینی نمی‌شود.</strong>
+               <p class="muted small">هوا ممکن است سرد بماند، اما سیگنال بارش برفی وجود ندارد؛ عددی هم به‌عنوان «روز برفی» نمی‌سازیم.</p>`}
+        </div>
+      </div>`;
+    } else {
+      const nearest = entries[0];
+      const nearestLabel = dayLabel(nearest.dayIndex, nearest.date);
+      const nearestDate = nearest.date ? fmtDayMonth(nearest.date) : '';
+      const nearestWhere = validScope === 'all' ? ` — ${esc(nearest.resortName || '')}` : '';
+      const nearestText = nearest.fresh >= 0.5
+        ? `نزدیک‌ترین برف: ${esc(nearestLabel)}${nearestDate ? ` ${esc(nearestDate)}` : ''}${nearestWhere} — ${faNum(nearest.fresh)} سانتی‌متر برف`
+        : `نزدیک‌ترین احتمال برف: ${esc(nearestLabel)}${nearestDate ? ` ${esc(nearestDate)}` : ''}${nearestWhere} — ${faNum(nearest.prob)}٪ احتمال بارش برفی`;
+      const cards = entries.slice(0, 6).map((d, i) => {
+        const label = dayLabel(d.dayIndex, d.date);
+        const dateShort = d.date ? fmtDayMonth(d.date) : '';
+        const isNearest = i === 0;
+        return `<button type="button" class="card snow-card${isNearest ? ' is-nearest' : ''} status-edge-${esc(d.status?.id || 'unknown')}" data-action="goto-resort-day" data-resort="${esc(d.resortId || '')}" data-day="${d.dayIndex}">
+          <span class="day-card-head"><span class="day-card-title">${isNearest ? '❄️ ' : ''}${esc(label)}</span><span class="day-card-date">${esc(dateShort)}</span></span>
+          ${validScope === 'all' ? `<span class="snow-resort">${esc(d.resortName || '')}</span>` : ''}
+          ${d.weather ? `<span class="snow-weather">${weatherInline(d.weather, { size: 16, compact: true })}</span>` : ''}
+          <span class="snow-amount tnum">${d.fresh >= 0.5 ? `${faNum(d.fresh)} <span class="unit">cm برف</span>` : `<span class="dir-ltr">${faNum(d.prob)}٪</span> <span class="unit">احتمال بارش برفی</span>`}</span>
+          <span class="snow-meta tnum">${isNum(d.ski) ? `<span class="dir-ltr">🎿 ${faNum(d.ski)}</span>` : ''}${isNum(d.safety) ? ` <span class="dir-ltr">🛡 ${faNum(d.safety)}</span>` : ''} <span class="dir-ltr">فرصت برف ${faNum(d.oppScore)}</span></span>
+          ${statusBadge(d.status, { compact: true })}
+        </button>`;
+      }).join('');
+      answer = `<div class="snow-summary">
+        <span class="snow-summary-icon">${snowflakeSvg(28)}</span>
+        <div>
+          <strong>${nearestText}</strong>
+          <p class="muted small">${entries.length > 6 ? `${faNum(entries.length - 6)} روز برفی دیگر هم در ${faNum(horizonDays)} روز آینده هست.` : 'فقط روزهایی که سیگنال واقعی بارش برف دارند نمایش داده می‌شوند.'}</p>
+        </div>
+      </div>
+      <div class="snow-grid">${cards}</div>`;
+    }
+  }
+
+  return `<div class="card snow-question${open ? ' is-open' : ''}">
+    <div class="snow-question-head">
+      <span class="snow-question-icon" aria-hidden="true">${snowflakeSvg(28)}</span>
+      <div class="snow-question-title">
+        <h2>کی برف میاد؟ <span class="snow-badge">برف کو؟</span></h2>
+        <p class="muted">تا ${faNum(horizonDays)} روز آینده کدام روز و کدام پیست برفی است؟</p>
+      </div>
+      <button type="button" class="btn primary" data-action="toggle-snow" aria-expanded="${open}" aria-controls="snow-answer">${open ? 'بستن' : 'بزن ببین کی برف میاد'}</button>
+    </div>
+    <div id="snow-answer" class="snow-answer${open ? '' : ' hidden'}" aria-live="polite">
+      ${open ? `<div class="resort-switcher" role="group" aria-label="انتخاب پیست برای پیش‌بینی برف">${chips}</div>${answer}` : ''}
+    </div>
+  </div>`;
 }

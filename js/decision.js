@@ -14,7 +14,7 @@
  * Pure module: no DOM, no network, no app state. Safe to unit-test in Node.
  */
 
-import { APP, STATUS, VIEW } from './config.js';
+import { APP, STATUS, VIEW, WEATHER } from './config.js';
 import { isNum } from './weather.js';
 import { decide } from './recommendation.js';
 import { rankResorts, rankDays } from './comparison.js';
@@ -141,6 +141,66 @@ export function freshnessFromStations(wx = {}, order = []) {
 }
 
 // ---------------------------------------------------------------------------
+// Weather pictograms (presentation only — never touches scores)
+// ---------------------------------------------------------------------------
+const SKY_LABELS = Object.freeze({
+  sunny: 'آفتابی',
+  partly: 'نیمه‌ابری',
+  cloudy: 'ابری',
+  snow: 'برفی',
+  rain: 'بارانی',
+  fog: 'مه‌آلود',
+  unknown: 'نامشخص',
+});
+
+/** Classify wind strength into a user-facing label + pictogram bars (0–3). */
+export function describeWind(speedKmh = null) {
+  if (!isNum(speedKmh)) {
+    return { level: 'unknown', label: 'نامشخص', bars: 0 };
+  }
+  const band = WEATHER.windBands.find((b) => speedKmh <= b.max) || WEATHER.windBands[WEATHER.windBands.length - 1];
+  return { level: band.level, label: band.label, bars: band.bars };
+}
+
+/**
+ * Turn real model values into a truthful weather pictogram state.
+ * Missing values stay "unknown" — we never guess a sunny/cloudy icon.
+ */
+export function describeWeather(w = {}) {
+  const cloud = isNum(w.cloud) ? w.cloud : null;
+  const temp = isNum(w.temp) ? w.temp : null;
+  const visKm = isNum(w.visKm) ? w.visKm : null;
+  const snowRate = isNum(w.snowRateMax) ? w.snowRateMax : null;
+  const rain = isNum(w.rainMm) ? w.rainMm : 0;
+  const precip = isNum(w.precipMm) ? w.precipMm : 0;
+
+  let sky = 'unknown';
+  if (snowRate !== null && snowRate >= 0.1) {
+    sky = 'snow';
+  } else if (rain >= WEATHER.rainMm || (precip >= WEATHER.rainMm && temp !== null && temp > 0.5)) {
+    sky = 'rain';
+  } else if (visKm !== null && visKm < WEATHER.fogKm) {
+    sky = 'fog';
+  } else if (cloud !== null) {
+    sky = cloud > WEATHER.cloud.partlyMax ? 'cloudy' : cloud > WEATHER.cloud.sunnyMax ? 'partly' : 'sunny';
+  }
+
+  const windSpeed = isNum(w.wind) ? w.wind : isNum(w.gust) ? w.gust : null;
+  const wind = describeWind(windSpeed);
+  const gust = describeWind(isNum(w.gust) ? w.gust : null);
+
+  return {
+    sky,
+    skyLabel: SKY_LABELS[sky],
+    windLevel: wind.level,
+    windLabel: wind.label,
+    windBars: wind.bars,
+    gustLevel: gust.level,
+    gustLabel: gust.label,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Presenters
 // ---------------------------------------------------------------------------
 /**
@@ -204,6 +264,24 @@ export function presentResortDay(resortMeta = {}, bundle = null, { dayIndex = nu
     visKm: failed ? null : numOrNull(r.visKm ?? rep?.visKm),
     cloud: failed ? null : numOrNull(rep?.cloud),
     humidity: failed ? null : numOrNull(rep?.humidity),
+    windDir: failed ? null : rep?.windDir || null,
+    precipMm: failed ? null : numOrNull(rep?.precipMm),
+    rainMm: failed ? null : numOrNull(rep?.rainMm),
+    probMax: failed ? null : numOrNull(rep?.probMax),
+    snowRateMax: failed ? null : numOrNull(rep?.snowRateMax),
+    weather: failed
+      ? describeWeather({})
+      : describeWeather({
+          cloud: rep?.cloud,
+          temp: rep?.temp,
+          visKm: r.visKm ?? rep?.visKm,
+          fresh24hCm: r.fresh24hCm ?? rep?.fresh24hCm,
+          snowRateMax: rep?.snowRateMax,
+          rainMm: rep?.rainMm,
+          precipMm: rep?.precipMm,
+          wind: r.wind ?? rep?.wind,
+          gust: r.gust ?? rep?.gust,
+        }),
     snowSurface: failed || !rep
       ? null
       : {
@@ -239,6 +317,7 @@ function presentStation(a, i, verdict) {
       fresh24hCm: null,
       depthCm: null,
       risk: null,
+      weather: describeWeather({}),
     };
   }
   const ski = numOrNull(a.ski?.score);
@@ -260,6 +339,18 @@ function presentStation(a, i, verdict) {
     wind: numOrNull(a.wind),
     gust: numOrNull(a.gust),
     visKm: numOrNull(a.visKm),
+    cloud: numOrNull(a.cloud),
+    weather: describeWeather({
+      cloud: a.cloud,
+      temp: a.temp,
+      visKm: a.visKm,
+      fresh24hCm: a.fresh24hCm,
+      snowRateMax: a.snowRateMax,
+      rainMm: a.rainMm,
+      precipMm: a.precipMm,
+      wind: a.wind,
+      gust: a.gust,
+    }),
     fresh24hCm: numOrNull(a.fresh24hCm),
     depthCm: numOrNull(a.depthCm),
     depthKnown: !!a.depthKnown,
@@ -575,33 +666,54 @@ export function buildForecastModel({
   }
 
   // Snow outlook (same rule as before: only real snow signal counts).
-  const snowDays = [];
-  if (selectedId) {
+  // The "کی برف میاد؟" answer scans the full horizon for every resort, then
+  // sorts chronologically so "when" comes first; snowDays keeps the legacy
+  // selected-resort top-3-by-amount shape used by the compact outlook view.
+  let snowScanned = 0;
+  const snowEntryFor = (id, d) => {
+    const b = bundleFor(id, d);
+    if (!b || !b.resort || b.resort.failed) return null;
+    snowScanned++;
+    const opp = b.snowOpp || {};
+    if (!opp.hasSignal) return null;
+    const fresh = Math.round((opp.coldSnowCm ?? 0) * 10) / 10;
+    if (!(fresh >= 0.5 || (opp.score ?? 0) >= 24)) return null;
+    const card = presentResortDay(resorts[id], b, { dayIndex: d });
+    return {
+      resortId: id,
+      resortName: resorts[id]?.nameFa || '',
+      dayIndex: d,
+      date: card.date,
+      fresh,
+      prob: Math.round(opp.probPct ?? 0),
+      oppScore: opp.score ?? 0,
+      status: card.status,
+      verdict: card.verdict?.verdict || null,
+      ski: card.ski,
+      safety: card.safety,
+      weather: card.weather,
+      hasSignal: true,
+    };
+  };
+
+  const snowByResort = {};
+  for (const id of order) {
+    const list = [];
     for (let d = 0; d < snowHorizonDays; d++) {
-      const b = bundleFor(selectedId, d);
-      if (!b || !b.resort || b.resort.failed) continue;
-      const opp = b.snowOpp || {};
-      if (!opp.hasSignal) continue;
-      const fresh = Math.round((opp.coldSnowCm ?? 0) * 10) / 10;
-      if (!(fresh >= 0.5 || (opp.score ?? 0) >= 24)) continue;
-      const card = presentResortDay(resorts[selectedId], b, { dayIndex: d });
-      snowDays.push({
-        resortId: selectedId,
-        dayIndex: d,
-        date: card.date,
-        fresh,
-        prob: Math.round(opp.probPct ?? 0),
-        oppScore: opp.score ?? 0,
-        status: card.status,
-        verdict: card.verdict?.verdict || null,
-        ski: card.ski,
-        safety: card.safety,
-        hasSignal: true,
-      });
+      const entry = snowEntryFor(id, d);
+      if (entry) list.push(entry);
     }
-    snowDays.sort((a, b) => b.fresh - a.fresh || b.oppScore - a.oppScore || a.dayIndex - b.dayIndex);
-    snowDays.splice(3);
+    list.sort((a, b) => a.dayIndex - b.dayIndex || b.fresh - a.fresh || b.oppScore - a.oppScore);
+    snowByResort[id] = list;
   }
+  const snowAll = Object.values(snowByResort)
+    .flat()
+    .sort((a, b) => a.dayIndex - b.dayIndex || b.fresh - a.fresh || b.oppScore - a.oppScore || a.resortId.localeCompare(b.resortId));
+
+  const snowDays = (selectedId ? snowByResort[selectedId] || [] : [])
+    .slice()
+    .sort((a, b) => b.fresh - a.fresh || b.oppScore - a.oppScore || a.dayIndex - b.dayIndex)
+    .slice(0, 3);
 
   return {
     selectedResortId: selectedId,
@@ -609,6 +721,9 @@ export function buildForecastModel({
     days,
     weekRows,
     snowDays,
+    snowByResort,
+    snowAll,
+    snowScanned,
     weekDays,
   };
 }

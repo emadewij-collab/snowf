@@ -14,7 +14,7 @@ import { dirname, join, resolve } from 'path';
 import {
   STATUS_DEFS, STATUS_ORDER, statusFor, presentResortDay, freshnessFromStations,
   buildHomeModel, buildResortDetailModel, buildCompareModel, buildForecastModel,
-  sortComparisonRows,
+  sortComparisonRows, describeWeather, describeWind,
 } from '../js/decision.js';
 import { decide } from '../js/recommendation.js';
 import { analyzeResortBundle, buildOpportunity } from '../js/resort-analysis.js';
@@ -369,6 +369,200 @@ describe('forecast model and view', () => {
   });
 });
 
+// ------------------------------------------------------------------ new v3.5 features
+describe('weather conditions and wind pictograms', () => {
+  it('maps real model values to truthful sky conditions and wind levels', () => {
+    assert.equal(describeWeather({ cloud: 10, temp: -5, wind: 8 }).sky, 'sunny');
+    assert.equal(describeWeather({ cloud: 55, temp: -5 }).sky, 'partly');
+    assert.equal(describeWeather({ cloud: 95, temp: -5 }).sky, 'cloudy');
+    assert.equal(describeWeather({ cloud: 95, snowRateMax: 0.8, temp: -6 }).sky, 'snow');
+    assert.equal(describeWeather({ cloud: 95, rainMm: 2, temp: 2 }).sky, 'rain');
+    assert.equal(describeWeather({ cloud: 60, visKm: 1, temp: -5 }).sky, 'fog');
+    assert.equal(describeWeather({}).sky, 'unknown');
+    assert.equal(describeWeather({ cloud: null }).sky, 'unknown');
+    assert.equal(describeWeather({ cloud: 95, precipMm: 2 }).sky, 'cloudy', 'precip without temp must not be guessed as rain');
+
+    assert.equal(describeWind(null).level, 'unknown');
+    assert.equal(describeWind(8).level, 'calm');
+    assert.equal(describeWind(18).level, 'light');
+    assert.equal(describeWind(24).level, 'moderate');
+    assert.equal(describeWind(32).level, 'strong');
+    assert.equal(describeWind(44).level, 'veryStrong');
+    assert.equal(describeWind(60).level, 'storm');
+    assert.equal(describeWind(60).bars, 3);
+  });
+
+  it('presenter never invents a sky condition for failed data', () => {
+    const failed = presentResortDay(RESORTS.tochal, fakeBundle({ failed: true }), { dayIndex: 0 });
+    assert.equal(failed.weather.sky, 'unknown');
+    assert.equal(failed.weather.windLevel, 'unknown');
+    const ok = presentResortDay(RESORTS.tochal, fakeBundle({ day: 0 }), { dayIndex: 0 });
+    assert.equal(ok.weather.sky, 'sunny');
+    assert.equal(ok.weather.windLabel, 'آرام');
+  });
+
+  it('renders shape-based inline SVG icons (not emoji-only) across views', () => {
+    const getDayBundle = () => fakeBundle({ day: 0 });
+    const home = buildHomeModel({ resorts: RESORTS, order: ORDER, getDayBundle });
+    const best = V.renderBestPickCard(home);
+    assert.ok(best.includes('weather-icon sky-'));
+    assert.ok(best.includes('wind-icon'));
+    assert.ok(best.includes('<svg'));
+    assert.ok(best.includes('aria-label="آفتابی"'));
+    const cards = V.renderResortCardsSection(home.cards, { favorites: [] });
+    assert.ok(cards.includes('resort-card-weather'));
+    assert.ok(cards.includes('sky-sunny'));
+
+    const detail = V.renderResortDetailView(buildResortDetailModel({
+      resort: RESORTS.tochal, getDayBundle, dayIndex: 0,
+    }));
+    assert.ok(detail.includes('weather-now'));
+    assert.ok(detail.includes('weather-icon sky-'));
+
+    const compare = V.renderCompareView(buildCompareModel({
+      resorts: RESORTS, order: ORDER, getDayBundle, day: 0,
+    }));
+    assert.ok(compare.includes('compare-weather'));
+    assert.ok(compare.includes('wind-icon'));
+
+    const forecast = V.renderForecastResortSection(buildForecastModel({
+      resorts: RESORTS, order: ORDER, getDayBundle, selectedResort: 'tochal',
+    }), { resorts: RESORTS, order: ORDER });
+    assert.ok(forecast.includes('day-card-weather'));
+    assert.ok(forecast.includes('weather-icon sky-'));
+  });
+});
+
+describe('«کی برف میاد؟» interactive snow section', () => {
+  const snowBundle = (day, coldSnowCm, resortId = 'dizin') => {
+    const b = fakeBundle({
+      day,
+      snowOpp: { hasSignal: true, score: 50, coldSnowCm, probPct: 80 },
+      resort: {
+        ...fakeBundle({ day }).resort,
+        resortId,
+        nameFa: resortId === 'tochal' ? 'توچال' : 'دیزین',
+      },
+    });
+    return b;
+  };
+
+  it('collects per-resort and chronological all-resort snow signals over 16 days', () => {
+    const getDayBundle = (id, day) => {
+      if (day > 15) return null;
+      if (id === 'tochal' && day === 4) return snowBundle(day, 6, 'tochal');
+      if (id === 'dizin' && day === 1) return snowBundle(day, 8, 'dizin');
+      if (id === 'dizin' && day === 3) return snowBundle(day, 2, 'dizin');
+      return fakeBundle({ day });
+    };
+    const model = buildForecastModel({
+      resorts: RESORTS, order: ORDER, getDayBundle, selectedResort: 'tochal',
+      snowHorizonDays: 16,
+    });
+    assert.equal(model.snowByResort.tochal.length, 1);
+    assert.equal(model.snowByResort.dizin.length, 2);
+    assert.equal(model.snowAll.length, 3);
+    assert.deepEqual(model.snowAll.map((e) => e.dayIndex), [1, 3, 4]);
+    assert.equal(model.snowAll[0].resortId, 'dizin');
+    assert.equal(model.snowDays.length, 1, 'legacy top-3 stays selected-resort only');
+  });
+
+  it('opens on click, shows scope chips, and the nearest snow answer', () => {
+    const getDayBundle = (id, day) => {
+      if (id === 'dizin' && day === 1) return snowBundle(day, 8, 'dizin');
+      if (id === 'tochal' && day === 4) return snowBundle(day, 6, 'tochal');
+      return fakeBundle({ day });
+    };
+    const model = buildForecastModel({
+      resorts: RESORTS, order: ORDER, getDayBundle, selectedResort: 'dizin',
+      snowHorizonDays: 16,
+    });
+    const closed = V.renderSnowQuestion(model, {
+      open: false, scope: 'all', resorts: RESORTS, order: ORDER,
+    });
+    assert.ok(closed.includes('کی برف میاد؟'));
+    assert.ok(closed.includes('data-action="toggle-snow"'));
+    assert.ok(closed.includes('aria-expanded="false"'));
+    assert.ok(closed.includes('snow-answer hidden'));
+    assert.ok(!closed.includes('data-action="goto-resort-day"'));
+
+    const open = V.renderSnowQuestion(model, {
+      open: true, scope: 'all', resorts: RESORTS, order: ORDER,
+    });
+    assert.ok(open.includes('aria-expanded="true"'));
+    assert.ok(open.includes('data-action="snow-scope"'));
+    assert.ok(open.includes('data-scope="all"'));
+    assert.ok(open.includes('data-scope="dizin"'));
+    assert.ok(open.includes('data-action="goto-resort-day"'));
+    assert.ok(open.includes('نزدیک‌ترین برف'));
+    assert.ok(open.includes('۸ سانتی‌متر'));
+
+    const scoped = V.renderSnowQuestion(model, {
+      open: true, scope: 'tochal', resorts: RESORTS, order: ORDER,
+    });
+    assert.ok(scoped.includes('data-resort="tochal"'));
+    assert.ok(!scoped.includes('data-resort="dizin"'));
+  });
+
+  it('answers honestly when no real snow signal exists', () => {
+    const model = buildForecastModel({
+      resorts: RESORTS, order: ORDER,
+      getDayBundle: (id, day) => fakeBundle({ day, snowOpp: { hasSignal: false, score: 10, coldSnowCm: 0, probPct: 0 } }),
+      selectedResort: 'dizin',
+    });
+    assert.equal(model.snowAll.length, 0);
+    const html = V.renderSnowQuestion(model, {
+      open: true, scope: 'all', resorts: RESORTS, order: ORDER, horizonDays: 16,
+    });
+    assert.ok(html.includes('برف قابل توجهی پیش‌بینی نمی‌شود'));
+    assert.ok(!html.includes('data-action="goto-resort-day"'));
+    assert.ok(!html.includes('snow-card'));
+
+    const noData = buildForecastModel({
+      resorts: RESORTS, order: ORDER,
+      getDayBundle: () => null,
+    });
+    assert.equal(noData.snowScanned, 0);
+    const noDataHtml = V.renderSnowQuestion(noData, {
+      open: true, scope: 'all', resorts: RESORTS, order: ORDER, horizonDays: 16,
+    });
+    assert.ok(noDataHtml.includes('داده‌ای برای بررسی بارش برف'));
+    assert.ok(!noDataHtml.includes('برف قابل توجهی پیش‌بینی نمی‌شود'));
+  });
+
+  it('home forecast links to the snow question and router round-trips it', () => {
+    const home = V.renderHomeForecast({ forecast: [], forecastResortName: 'توچال', forecastResortId: 'tochal' });
+    assert.ok(home.includes('href="#/forecast?snow=1"'));
+    assert.ok(home.includes('کی برف میاد؟'));
+    assert.deepEqual(parseRoute('#/forecast?snow=1'), { name: 'forecast', snow: true });
+    assert.deepEqual(parseRoute('#/forecast?resort=tochal&snow=1'), { name: 'forecast', resortId: 'tochal', snow: true });
+    assert.equal(routeToHash({ name: 'forecast', resortId: 'tochal', snow: true }), '#/forecast?resort=tochal&snow=1');
+  });
+});
+
+describe('polished, smaller resort imagery', () => {
+  const css = read('css/components.css');
+
+  it('shrinks resort thumbnails, best-pick media and detail hero', () => {
+    assert.ok(/\.resort-thumb\s*\{[^}]*width:\s*62px;[^}]*height:\s*44px;/s.test(css));
+    assert.ok(/\.best-pick-media\s*\{[^}]*max-height:\s*155px;/s.test(css));
+    assert.ok(/\.best-pick-media\s*\{[^}]*max-width:\s*220px;/s.test(css));
+    assert.ok(/\.detail-hero-media\s*\{[^}]*max-height:\s*180px;/s.test(css));
+    assert.ok(!/min-height:\s*280px/.test(css), 'the old oversized hero must be gone');
+  });
+
+  it('keeps four richer local SVG scenes without external references', () => {
+    for (const id of ['tochal', 'dizin', 'darbandsar', 'shemshak']) {
+      const svg = read(`assets/resorts/${id}.svg`);
+      assert.ok(svg.startsWith('<svg'));
+      assert.ok(svg.includes('viewBox="0 0 640 360"'));
+      assert.ok(svg.includes('role="img"'));
+      assert.ok((svg.match(/<path /g) || []).length >= 12, `${id}.svg should be a detailed scene`);
+      assert.ok(!/<script|<image|href="https?:/i.test(svg), `${id}.svg must stay self-contained`);
+    }
+  });
+});
+
 // ------------------------------------------------------------------ freshness / data layer
 describe('freshness labels', () => {
   it('labels no-data, stale and offline states explicitly', () => {
@@ -585,7 +779,7 @@ describe('redesigned shell, styling and PWA', () => {
     ]) {
       assert.ok(sw.includes(`'${p}'`), `service worker missing ${p}`);
     }
-    assert.ok(sw.includes("snowf-v4"));
+    assert.ok(sw.includes("snowf-v5"));
   });
 
   it('manifest uses the redesign colours and keeps all icons', () => {

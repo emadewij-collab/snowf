@@ -23,10 +23,27 @@ export const APP = {
   nameEn: 'SnowF',
   // Single source of truth for the app version. `package.json` must match
   // (verified by CI). The footer renders it at runtime — never hardcode it.
-  version: '3.4.0',
+  version: '3.5.0',
   timezone: 'Asia/Tehran',
   dataSource: 'Open-Meteo',
   forecastDays: 16,
+};
+
+// Presentation-only weather pictograms. These thresholds do NOT affect any
+// score or verdict; they only pick the sky icon / wind-intensity label shown
+// next to the numbers (derived from the same model data).
+export const WEATHER = {
+  cloud: { sunnyMax: 34, partlyMax: 74 },
+  fogKm: 2,
+  rainMm: 0.5,
+  windBands: [
+    { max: 12, level: 'calm', label: 'آرام', bars: 1 },
+    { max: 20, level: 'light', label: 'ملایم', bars: 1 },
+    { max: 28, level: 'moderate', label: 'متوسط', bars: 2 },
+    { max: 38, level: 'strong', label: 'شدید', bars: 2 },
+    { max: 48, level: 'veryStrong', label: 'بسیار شدید', bars: 3 },
+    { max: Infinity, level: 'storm', label: 'توفنده', bars: 3 },
+  ],
 };
 
 // Presentation horizons for the redesigned views. The processing engine still

@@ -1,12 +1,34 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="تصویر شماتیک کوهستان شمشک">
   <rect width="640" height="360" fill="#e9f5fc"/>
-  <circle cx="512" cy="86" r="28" fill="#ffffff" opacity="0.9"/>
-  <path d="M0 360 L0 270 L110 210 L210 246 L318 140 L408 220 L500 176 L640 252 L640 360 Z" fill="#a4d6ec"/>
-  <path d="M318 140 L360 194 L332 182 L316 204 L294 178 L278 188 Z" fill="#ffffff"/>
-  <path d="M500 176 L534 214 L512 208 L500 226 L482 206 L468 212 Z" fill="#ffffff"/>
-  <path d="M0 360 L0 312 L126 260 L244 302 L386 236 L508 300 L640 264 L640 360 Z" fill="#16456d"/>
-  <path d="M0 360 L0 340 L150 310 L322 344 L496 318 L640 342 L640 360 Z" fill="#0b2b47"/>
-  <path d="M120 360 L152 300 L184 360 Z" fill="#0b2b47"/>
-  <path d="M206 360 L230 320 L254 360 Z" fill="#16456d"/>
-  <path d="M454 360 L486 302 L518 360 Z" fill="#0b2b47"/>
+  <circle cx="512" cy="72" r="28" fill="#f7e2a3"/>
+  <g fill="#ffffff" opacity="0.92">
+    <path d="M96 82 q22 -18 46 -4 q18 -16 42 -2 q22 -4 26 14 l0 8 l-126 0 q-8 -8 12 -16 z"/>
+    <path d="M372 70 q18 -14 38 -2 q16 -12 34 0 q12 2 12 12 l-92 0 q0 -8 8 -10 z"/>
+  </g>
+  <path d="M0 360 L0 246 L110 188 L210 228 L322 118 L410 200 L500 156 L640 238 L640 360 Z" fill="#a4d6ec"/>
+  <path d="M322 118 L364 176 L336 162 L318 188 L296 156 L276 168 Z" fill="#ffffff"/>
+  <path d="M500 156 L536 200 L512 190 L500 210 L480 188 L464 196 Z" fill="#ffffff"/>
+  <path d="M0 360 L0 284 L126 236 L244 276 L386 206 L508 274 L640 244 L640 360 Z" fill="#7fc0df"/>
+  <path d="M386 206 L422 250 L398 240 L384 260 L364 236 L348 244 Z" fill="#ffffff"/>
+  <path d="M0 360 L0 310 C110 286 224 296 338 324 C452 352 552 314 640 300 L640 360 Z" fill="#f4fbff"/>
+  <path d="M0 360 L0 336 C128 316 246 338 366 348 C486 358 572 338 640 340 L640 360 Z" fill="#16456d"/>
+  <path d="M0 360 L0 350 C150 342 330 358 512 350 L640 352 L640 360 Z" fill="#0b2b47"/>
+  <path d="M206 216 C190 252 172 286 146 318" stroke="#b7dff0" stroke-width="7" fill="none" opacity="0.7" stroke-linecap="round"/>
+  <path d="M214 122 L214 224 M214 142 L238 142 M214 168 L234 168 M214 194 L230 194" stroke="#0b2b47" stroke-width="2.5" opacity="0.55"/>
+  <rect x="208" y="118" width="12" height="10" rx="2" fill="#0b2b47"/>
+  <rect x="238" y="138" width="14" height="10" rx="2" fill="#16456d"/>
+  <rect x="234" y="164" width="14" height="10" rx="2" fill="#16456d"/>
+  <rect x="230" y="190" width="14" height="10" rx="2" fill="#16456d"/>
+  <path d="M70 332 L88 286 L106 332 Z" fill="#14484a"/>
+  <path d="M108 334 L124 294 L140 334 Z" fill="#1c5d5a"/>
+  <path d="M142 336 L156 302 L170 336 Z" fill="#23705f"/>
+  <path d="M452 338 L470 292 L488 338 Z" fill="#14484a"/>
+  <path d="M492 340 L508 300 L524 340 Z" fill="#1c5d5a"/>
+  <path d="M528 342 L542 310 L556 342 Z" fill="#23705f"/>
+  <path d="M396 336 L412 296 L428 336 Z" fill="#1c5d5a"/>
+  <path d="M560 318 L576 286 L592 318 Z" fill="#14484a"/>
+  <rect x="286" y="300" width="44" height="28" rx="3" fill="#16456d"/>
+  <path d="M278 302 L308 280 L338 302 Z" fill="#ffffff"/>
+  <rect x="296" y="312" width="10" height="12" fill="#f4d47c"/>
+  <rect x="314" y="312" width="8" height="8" fill="#8ecae4"/>
 </svg>

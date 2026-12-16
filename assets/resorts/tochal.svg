@@ -1,13 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="تصویر شماتیک کوهستان توچال">
-  <rect width="640" height="360" fill="#e8f4fb"/>
-  <circle cx="520" cy="78" r="34" fill="#ffffff" opacity="0.85"/>
-  <path d="M0 360 L0 250 L120 170 L210 230 L330 96 L430 190 L520 138 L640 236 L640 360 Z" fill="#9ed3ea"/>
-  <path d="M330 96 L384 174 L348 160 L330 188 L304 156 L276 166 Z" fill="#ffffff"/>
-  <path d="M0 360 L0 304 L150 226 L260 286 L410 182 L540 270 L640 232 L640 360 Z" fill="#16456d"/>
-  <path d="M0 360 L0 334 L190 280 L356 330 L540 298 L640 322 L640 360 Z" fill="#0b2b47"/>
-  <path d="M150 96 L330 150" stroke="#0b2b47" stroke-width="2" opacity="0.65"/>
-  <rect x="292" y="136" width="28" height="18" rx="4" fill="#0b2b47"/>
-  <path d="M306 136 L306 120" stroke="#0b2b47" stroke-width="2"/>
-  <path d="M60 360 L96 302 L132 360 Z" fill="#16456d"/>
-  <path d="M512 360 L552 296 L592 360 Z" fill="#16456d"/>
+  <rect width="640" height="360" fill="#e6f3fb"/>
+  <circle cx="520" cy="70" r="30" fill="#f7e2a3"/>
+  <g fill="#ffffff" opacity="0.92">
+    <path d="M70 84 q22 -18 46 -4 q18 -16 42 -2 q22 -4 26 14 l0 8 l-126 0 q-8 -8 12 -16 z"/>
+    <path d="M392 60 q16 -12 34 -2 q14 -10 30 0 q12 2 12 12 l-84 0 q0 -6 8 -10 z"/>
+  </g>
+  <path d="M0 360 L0 248 L88 196 L168 230 L262 132 L352 214 L452 168 L558 238 L640 206 L640 360 Z" fill="#b7dff0"/>
+  <path d="M262 132 L304 190 L278 176 L260 204 L238 172 L218 182 Z" fill="#ffffff"/>
+  <path d="M452 168 L486 212 L464 202 L450 222 L432 200 L416 208 Z" fill="#ffffff"/>
+  <path d="M0 360 L0 276 L112 226 L214 268 L322 170 L420 252 L528 208 L640 276 L640 360 Z" fill="#8ecae4"/>
+  <path d="M322 170 L364 226 L338 212 L320 240 L296 208 L276 220 Z" fill="#ffffff"/>
+  <path d="M0 360 L0 308 C108 282 206 288 318 320 C426 350 534 310 640 296 L640 360 Z" fill="#f4fbff"/>
+  <path d="M0 360 L0 336 C124 316 238 336 356 348 C474 360 566 338 640 340 L640 360 Z" fill="#16456d"/>
+  <path d="M0 360 L0 350 C150 340 330 358 512 350 L640 352 L640 360 Z" fill="#0b2b47"/>
+  <path d="M90 48 L360 146" stroke="#0b2b47" stroke-width="2" opacity="0.55"/>
+  <path d="M360 146 L360 172" stroke="#0b2b47" stroke-width="2" opacity="0.55"/>
+  <rect x="338" y="146" width="44" height="26" rx="5" fill="#16456d"/>
+  <rect x="344" y="152" width="12" height="9" rx="2" fill="#d9eefb"/>
+  <rect x="362" y="152" width="12" height="9" rx="2" fill="#d9eefb"/>
+  <rect x="176" y="104" width="30" height="20" rx="5" fill="#0b2b47"/>
+  <rect x="182" y="109" width="18" height="8" rx="2" fill="#d9eefb"/>
+  <rect x="560" y="286" width="56" height="34" rx="4" fill="#16456d"/>
+  <path d="M552 288 L588 264 L624 288 Z" fill="#ffffff"/>
+  <rect x="574" y="298" width="12" height="14" fill="#f4d47c"/>
+  <rect x="594" y="298" width="10" height="10" fill="#8ecae4"/>
+  <path d="M150 326 L162 292 L174 326 Z" fill="#1c5d5a"/>
+  <path d="M176 328 L190 286 L204 328 Z" fill="#14484a"/>
+  <path d="M206 330 L216 300 L226 330 Z" fill="#23705f"/>
+  <path d="M470 342 L486 300 L502 342 Z" fill="#1c5d5a"/>
+  <path d="M504 344 L518 306 L532 344 Z" fill="#14484a"/>
+  <path d="M430 346 L442 316 L454 346 Z" fill="#23705f"/>
 </svg>

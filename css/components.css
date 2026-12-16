@@ -21,6 +21,7 @@
 .section-head p { margin: 2px 0 0; font-size: 0.82rem; }
 
 .eyebrow { font-size: 0.78rem; font-weight: 700; color: var(--text-muted); margin-bottom: 2px; }
+.head-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ---------------------------------------------------------------- buttons */
 .btn {
@@ -106,7 +107,13 @@
 /* ---------------------------------------------------------------- best pick */
 .best-pick { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .best-pick.best-empty { padding: 18px; }
-.best-pick-media { background: var(--ice); aspect-ratio: 16 / 9; overflow: hidden; }
+.best-pick-media {
+  background: var(--ice);
+  aspect-ratio: 16 / 7;
+  max-height: 155px;
+  border-radius: 0;
+  overflow: hidden;
+}
 .best-pick-media img { width: 100%; height: 100%; object-fit: cover; }
 .best-pick-body { padding: 16px; display: flex; flex-direction: column; gap: 4px; }
 .best-pick-title { display: flex; flex-direction: column; gap: 1px; }
@@ -134,9 +141,10 @@
 .resort-card { display: flex; flex-direction: column; gap: 8px; }
 .resort-card-head { display: flex; align-items: center; gap: 10px; }
 .resort-thumb {
-  width: 74px;
-  height: 52px;
-  border-radius: var(--radius-sm);
+  width: 62px;
+  height: 44px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
   overflow: hidden;
   background: var(--ice);
   flex: 0 0 auto;
@@ -198,7 +206,7 @@
 .detail-view { display: flex; flex-direction: column; gap: 14px; }
 
 .detail-hero { padding: 0; overflow: hidden; }
-.detail-hero-media { background: var(--ice); aspect-ratio: 16 / 7; max-height: 260px; overflow: hidden; }
+.detail-hero-media { width: 100%; background: var(--ice); aspect-ratio: 16 / 7; max-height: 180px; overflow: hidden; }
 .detail-hero-media img { width: 100%; height: 100%; object-fit: cover; }
 .detail-hero-body { padding: 16px; }
 .detail-title-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -217,6 +225,48 @@
 
 .planning-grid, .weather-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .weather-grid .metric-value { font-size: 0.96rem; }
+
+/* weather summary + pictograms (shapes come from real model values) */
+.weather-now { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 10px 0 4px; }
+.weather-now-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-soft);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  min-width: 0;
+}
+.weather-now-item strong { display: block; font-size: 0.92rem; color: var(--navy-deep); }
+.weather-now-item .small { display: block; line-height: 1.6; }
+.weather-now-icon { display: inline-flex; flex: 0 0 auto; }
+
+.weather-inline { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.weather-inline.compact { gap: 4px; }
+.weather-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--navy-deep);
+  background: var(--ice);
+  border: 1px solid var(--ice-strong);
+  border-radius: 999px;
+  padding: 2px 8px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.weather-inline.compact .weather-pill { font-size: 0.68rem; padding: 1px 7px; }
+.weather-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; color: var(--navy); line-height: 0; }
+.weather-icon svg { display: block; }
+.wind-icon.wind-moderate { color: var(--warn); }
+.wind-icon.wind-strong, .wind-icon.wind-veryStrong, .wind-icon.wind-storm { color: var(--unsuitable); }
+.wind-icon.wind-unknown { color: var(--text-muted); }
+.best-weather, .resort-card-weather, .day-card-weather, .compare-weather, .week-weather, .snow-weather { display: block; }
+.day-card-weather .weather-pill { font-size: 0.64rem; padding: 1px 6px; }
+.compare-wind { display: inline-flex; align-items: center; gap: 4px; }
+.wind-note { display: block; font-size: 0.66rem; font-weight: 600; color: var(--text-muted); }
 
 .snow-surface { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
 .snow-surface strong { font-size: 1.05rem; color: var(--navy-deep); }
@@ -373,8 +423,51 @@
   border-inline-start-width: 4px;
 }
 .snow-card:hover { background: var(--surface-soft); }
+.snow-card.is-nearest { background: var(--ice); border-color: var(--navy); }
 .snow-amount { font-size: 1rem; font-weight: 800; color: var(--navy-deep); }
 .snow-meta { font-size: 0.76rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.snow-resort { font-size: 0.8rem; font-weight: 800; color: var(--navy); }
+
+/* «کی برف میاد؟» interactive snow question */
+.snow-question { display: flex; flex-direction: column; gap: 12px; border-color: var(--ice-strong); }
+.snow-question.is-open { border-color: var(--navy); }
+.snow-question-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.snow-question-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ice);
+  color: var(--navy);
+  flex: 0 0 auto;
+}
+.snow-question-title { flex: 1 1 170px; min-width: 0; }
+.snow-question-title h2 { margin: 0; font-size: 1.08rem; font-weight: 800; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.snow-question-title p { margin: 2px 0 0; font-size: 0.78rem; }
+.snow-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ice);
+  color: var(--navy);
+  border: 1px solid var(--ice-strong);
+}
+.snow-answer { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.snow-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--ice);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+.snow-summary-icon { color: var(--navy); flex: 0 0 auto; margin-top: 2px; line-height: 0; }
+.snow-summary strong { display: block; font-size: 0.88rem; color: var(--navy-deep); line-height: 1.7; }
+.snow-summary p { margin: 2px 0 0; }
+.snow-outlook { display: flex; flex-direction: column; gap: 10px; }
 
 /* ---------------------------------------------------------------- about */
 .about-card h2 { margin: 0 0 8px; font-size: 1.08rem; }
@@ -422,6 +515,7 @@
   .best-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .scores-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .planning-grid, .weather-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .weather-now { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .week-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .snow-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -430,10 +524,18 @@
 }
 
 @media (min-width: 900px) {
-  .best-pick { flex-direction: row; }
-  .best-pick-media { flex: 0 0 42%; aspect-ratio: auto; min-height: 280px; }
-  .best-pick-body { flex: 1 1 auto; padding: 20px; }
-  .best-pick.best-empty { flex-direction: column; padding: 20px; }
+  .best-pick { flex-direction: row; align-items: center; }
+  .best-pick-media {
+    flex: 0 0 26%;
+    max-width: 220px;
+    aspect-ratio: 4 / 3;
+    max-height: none;
+    min-height: 0;
+    margin: 16px;
+    border-radius: var(--radius-sm);
+  }
+  .best-pick-body { flex: 1 1 auto; padding: 18px 16px; }
+  .best-pick.best-empty { flex-direction: column; align-items: stretch; padding: 20px; }
   .week-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
