@@ -13,7 +13,7 @@
  *  - Weather API → NEVER intercepted; freshness is handled by the app's own
  *    cache layer, which flags stored data explicitly.
  */
-const VERSION = 'snowf-v5';
+const VERSION = 'snowf-v6';
 const STATIC_CACHE = `${VERSION}-static`;
 const CDN_CACHE = `${VERSION}-cdn`;
 
@@ -92,6 +92,10 @@ self.addEventListener('fetch', (event) => {
 
   // Never intercept the weather API — freshness is handled by the app.
   if (url.hostname === 'api.open-meteo.com') return;
+
+  // Never intercept the Snow-Forecast widget: it is an independent third-party
+  // source with its own caching/cookies and must not enter our offline cache.
+  if (url.hostname === 'www.snow-forecast.com' || url.hostname === 'snow-forecast.com') return;
 
   // Local development: act as a pass-through so an edited file is always
   // the file the browser runs. The PWA behaviour is exercised on the real

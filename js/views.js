@@ -7,7 +7,7 @@
  *   • missing / null values render as "—", never as a made-up 0.
  */
 
-import { APP, RISK, VIEW } from './config.js';
+import { APP, RISK, VIEW, SNOWFORECAST } from './config.js';
 import {
   esc, faNum, faText, fmtWindow, fmtDayMonth, fmtFull, dayLabel, fmtTime,
 } from './ui.js';
@@ -783,5 +783,52 @@ export function renderSnowQuestion(model = {}, { open = false, scope = 'all', re
     <div id="snow-answer" class="snow-answer${open ? '' : ' hidden'}" aria-live="polite">
       ${open ? `<div class="resort-switcher" role="group" aria-label="انتخاب پیست برای پیش‌بینی برف">${chips}</div>${answer}` : ''}
     </div>
+  </div>`;
+}
+
+/**
+ * Official free Snow-Forecast.com embeddable widget for one resort.
+ * Loaded only after a user click (privacy / no third-party cookies on page load)
+ * and never used as numeric input for SnowF scores.
+ */
+export function renderSnowForecastPanel(resortId, { nameFa = '', open = false, offline = false } = {}) {
+  const slug = SNOWFORECAST.slugs?.[resortId] || '';
+  const label = nameFa || resortId || 'پیست';
+  if (!slug) {
+    return `<div class="card snow-forecast-panel">
+      <div class="sf-head">
+        <div class="sf-title"><h2>منبع دوم: <span class="dir-ltr">Snow-Forecast.com</span></h2></div>
+      </div>
+      <p class="muted small">برای این پیست ویجت رایگان Snow-Forecast تعریف نشده است.</p>
+    </div>`;
+  }
+  const widgetUrl = `${SNOWFORECAST.origin}/resorts/${encodeURIComponent(slug)}/forecasts/widget/${SNOWFORECAST.elevation}/${SNOWFORECAST.units}`;
+  const fullUrl = `${SNOWFORECAST.origin}/resorts/${encodeURIComponent(slug)}/6day/mid?utm_source=embeddable&utm_medium=widget&utm_campaign=${encodeURIComponent(slug)}`;
+  const showFrame = !!open && !offline;
+  let body;
+  if (showFrame) {
+    body = `<div class="sf-widget-wrap" dir="ltr" lang="en">
+        <iframe class="sf-widget-frame" src="${esc(widgetUrl)}" title="${esc(`پیش‌بینی Snow-Forecast برای ${label}`)}" width="100%" height="380" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      </div>
+      <p class="sf-attribution"><a href="${esc(fullUrl)}" target="_blank" rel="noopener noreferrer">مشاهده پیش‌بینی کامل ${esc(label)} در <span class="dir-ltr">Snow-Forecast.com</span></a></p>`;
+  } else if (offline) {
+    body = `<div class="snow-summary">
+        <div>
+          <strong>ویجت Snow-Forecast به اینترنت نیاز دارد.</strong>
+          <p class="muted small">در حالت آفلاین داده‌های ذخیره‌شده‌ی Open-Meteo نمایش داده می‌شوند؛ این منبع مستقل بارگذاری نمی‌شود.</p>
+        </div>
+      </div>`;
+  } else {
+    body = `<p class="muted small sf-intro">این ویجت رسمی و رایگان <span class="dir-ltr">Snow-Forecast.com</span> است و مستقل از Open-Meteo بارگذاری می‌شود؛ خرابی یا قطع آن روی پیش‌بینی اصلی و امتیازها اثری ندارد. نمودار شش‌روزه‌ی برف و بارش را برای سه ارتفاع نشان می‌دهد. چون ویجت رایگان داده‌ی عددی قابل‌خواندن در اختیار برنامه نمی‌گذارد، اختلاف عددی با Open-Meteo محاسبه نمی‌شود و در امتیازدهی ادغام نمی‌شود.</p>`;
+  }
+  return `<div class="card snow-forecast-panel${showFrame ? ' is-open' : ''}" data-sf-resort="${esc(resortId)}">
+    <div class="sf-head">
+      <div class="sf-title">
+        <h2>منبع دوم: <span class="dir-ltr">Snow-Forecast.com</span> <span class="snow-badge">ویجت رایگان</span></h2>
+        <p class="muted">${esc(label)} — سه ارتفاع، شش روز، برف و بارش</p>
+      </div>
+      <button type="button" class="btn" data-action="toggle-snow-forecast" aria-expanded="${showFrame}" aria-controls="sf-widget-slot">${showFrame ? 'بستن Snow-Forecast' : 'نمایش از Snow-Forecast'}</button>
+    </div>
+    <div id="sf-widget-slot" class="sf-widget-slot" aria-live="polite">${body}</div>
   </div>`;
 }

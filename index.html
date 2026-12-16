@@ -95,6 +95,7 @@
       <section id="forecast" class="forecast-section" aria-label="پیش‌بینی روزهای آینده"></section>
       <div id="forecast-week"></div>
       <section id="snow-panel" class="forecast-section" aria-label="روزهای برفی"></section>
+      <section id="snow-forecast-panel" class="forecast-section" aria-label="منبع دوم Snow-Forecast"></section>
     </section>
 
     <!-- پیست‌ها + مقایسه + جزئیات -->
@@ -138,13 +139,19 @@
         </ul>
       </section>
 
+      <section class="card about-card" aria-label="منبع دوم Snow-Forecast">
+        <h2>منبع دوم: <span class="dir-ltr">Snow-Forecast.com</span> (ویجت رایگان)</h2>
+        <p>در صفحه‌ی پیش‌بینی، ویجت رسمی و رایگان <span class="dir-ltr">Snow-Forecast.com</span> برای پیست انتخابی نمایش داده می‌شود؛ مستقل از Open-Meteo و فقط با کلیک کاربر بارگذاری می‌شود. این ویجت نمودار شش‌روزه‌ی برف و بارش را برای سه ارتفاع نشان می‌دهد.</p>
+        <p>دریافت Feed خام XML/JSON بدون احراز هویت متوقف شده و به کلید/مجوز نیاز دارد؛ بنابراین از نسخه‌ی رایگان فقط به‌صورت Embed تصویری با حفظ لینک انتساب استفاده می‌شود. داده‌ی این ویجت در امتیازدهی ادغام نمی‌شود و چون داده‌ی عددی قابل‌خواندن در اختیار برنامه نمی‌گذارد، اختلاف عددی با Open-Meteo محاسبه نمی‌شود. بدون اینترنت این بخش بارگذاری نمی‌شود و پیش‌بینی اصلی Open-Meteo دست‌نخورده باقی می‌ماند.</p>
+      </section>
+
       <section class="card about-card">
         <h2>محدودیت‌ها و نکات مهم</h2>
         <p><b>ایمنی و ریسک:</b> شاخص ایمنی و ریسک جوی برآورد خودکار از روی داده‌ی هواشناسی‌اند و نمی‌توانند جایگزین گزارش رسمی بهمن، اطلاعیه‌ی پیست یا توصیه‌ی کارشناسان کوهستان شوند.</p>
         <p><b>مدل و ارتفاع:</b> مدل هواشناسی روی شبکه‌ای حدود ۱۱ کیلومتری اجرا می‌شود؛ باد و بارشِ ایستگاه‌های یک پیست معمولاً یکسان است و فقط دما به‌ازای ارتفاع تصحیح می‌شود.</p>
         <p><b>داده‌ی ذخیره‌شده و آفلاین:</b> پیش‌بینی‌ها با اعتبار زمانی در دستگاه ذخیره می‌شوند. اگر داده قدیمی یا آفلاین باشد، با برچسب واضح نمایش داده می‌شود و مقدار جعلی ساخته نمی‌شود.</p>
         <p><b>نصب و آفلاین:</b> برف‌کو یک وب‌اپ نصب‌پذیر است و فایل‌های ثابت آن برای استفاده‌ی آفلاین کش می‌شوند؛ پیش‌بینی تازه به اینترنت نیاز دارد.</p>
-        <p class="meta-note">منبع داده: Open-Meteo (رایگان، بدون کلید) • فرمول‌ها و آستانه‌ها در <span class="dir-ltr">js/config.js</span> مستند شده‌اند.</p>
+        <p class="meta-note">منبع اصلی: Open-Meteo (رایگان، بدون کلید) • منبع دوم: <span class="dir-ltr">Snow-Forecast.com</span> (ویجت رایگان) • فرمول‌ها و آستانه‌ها در <span class="dir-ltr">js/config.js</span> مستند شده‌اند.</p>
       </section>
     </section>
   </main>
@@ -183,7 +190,7 @@
   </div>
 
   <footer class="app-footer">
-    <p class="footer-brand"><span id="app-version">SnowF</span> • منبع داده: Open-Meteo</p>
+    <p class="footer-brand"><span id="app-version">SnowF</span> • منبع اصلی: Open-Meteo • منبع دوم: Snow-Forecast.com (ویجت رایگان)</p>
     <p id="footer-meta" class="meta-note"></p>
     <p class="footer-note">⚠️ شاخص‌های ایمنی و ریسک این سایت برآورد خودکار از روی داده‌ی هواشناسی‌اند و جایگزین گزارش رسمی بهمن، اطلاعیه‌ی پیست یا قضاوت کارشناسان نیستند.</p>
   </footer>

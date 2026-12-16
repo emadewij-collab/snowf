@@ -469,6 +469,23 @@
 .snow-summary p { margin: 2px 0 0; }
 .snow-outlook { display: flex; flex-direction: column; gap: 10px; }
 
+/* Snow-Forecast free embed (independent second source) */
+.snow-forecast-panel { display: flex; flex-direction: column; gap: 12px; }
+.snow-forecast-panel.is-open { border-color: var(--navy); }
+.sf-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sf-title { flex: 1 1 220px; min-width: 0; }
+.sf-title h2 { margin: 0; font-size: 1.08rem; font-weight: 800; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sf-title p { margin: 2px 0 0; font-size: 0.78rem; }
+.sf-widget-slot { display: flex; flex-direction: column; gap: 8px; }
+.sf-intro { margin: 0; line-height: 1.9; }
+.sf-widget-wrap { width: 100%; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface); }
+.sf-widget-frame { display: block; width: 100%; height: 380px; min-height: 350px; border: 0; }
+.sf-attribution { margin: 0; font-size: 0.78rem; text-align: center; }
+.sf-attribution a { color: var(--navy); font-weight: 700; }
+@media (max-width: 640px) {
+  .sf-widget-frame { height: 360px; }
+}
+
 /* ---------------------------------------------------------------- about */
 .about-card h2 { margin: 0 0 8px; font-size: 1.08rem; }
 .about-card p { margin: 0 0 8px; font-size: 0.88rem; }

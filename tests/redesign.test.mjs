@@ -21,6 +21,7 @@ import { analyzeResortBundle, buildOpportunity } from '../js/resort-analysis.js'
 import { analyzeLocationDay, analyzeResortDay } from '../js/analysis.js';
 import { standardizeResort, fallbackResorts, resortIds } from '../js/resorts.js';
 import { parseRoute, routeToHash, navSectionFor } from '../js/router.js';
+import { SNOWFORECAST } from '../js/config.js';
 import { fmtFull, formatClock } from '../js/ui.js';
 import * as V from '../js/views.js';
 import { makePayload } from './helpers.mjs';
@@ -540,6 +541,62 @@ describe('«کی برف میاد؟» interactive snow section', () => {
   });
 });
 
+describe('Snow-Forecast free embed (independent second source)', () => {
+  it('maps every resort to its verified Snow-Forecast slug', () => {
+    assert.deepEqual(SNOWFORECAST.slugs, {
+      tochal: 'Tochal', dizin: 'Dizin', darbandsar: 'Darbandsar', shemshak: 'Shemshak',
+    });
+    assert.equal(SNOWFORECAST.elevation, 'mid');
+    assert.equal(SNOWFORECAST.units, 'm');
+  });
+
+  it('renders a click-to-load widget with the required attribution link', () => {
+    const closed = V.renderSnowForecastPanel('dizin', { nameFa: 'دیزین' });
+    assert.ok(closed.includes('Snow-Forecast.com'));
+    assert.ok(closed.includes('data-action="toggle-snow-forecast"'));
+    assert.ok(closed.includes('aria-expanded="false"'));
+    assert.ok(!closed.includes('<iframe'));
+    assert.ok(closed.includes('محاسبه نمی‌شود'));
+    assert.ok(closed.includes('ادغام نمی‌شود'));
+
+    const open = V.renderSnowForecastPanel('dizin', { nameFa: 'دیزین', open: true });
+    assert.ok(open.includes('aria-expanded="true"'));
+    assert.ok(open.includes('src="https://www.snow-forecast.com/resorts/Dizin/forecasts/widget/mid/m"'));
+    assert.ok(open.includes('loading="lazy"'));
+    assert.ok(open.includes('href="https://www.snow-forecast.com/resorts/Dizin/6day/mid?utm_source=embeddable&amp;utm_medium=widget&amp;utm_campaign=Dizin"'));
+    assert.ok(open.includes('target="_blank"'));
+    assert.ok(open.includes('rel="noopener noreferrer"'));
+    assert.ok(open.includes('مشاهده پیش‌بینی کامل دیزین'));
+    assert.ok(open.includes('Snow-Forecast.com'));
+
+    for (const [id, slug] of Object.entries(SNOWFORECAST.slugs)) {
+      const html = V.renderSnowForecastPanel(id, { nameFa: id, open: true });
+      assert.ok(html.includes(`/resorts/${slug}/forecasts/widget/mid/m`), `wrong widget url for ${id}`);
+      assert.ok(html.includes(`utm_campaign=${slug}`), `wrong attribution campaign for ${id}`);
+    }
+  });
+
+  it('stays independent: no iframe offline or for unknown resorts, and never intercepted by the SW', () => {
+    const offline = V.renderSnowForecastPanel('tochal', { nameFa: 'توچال', open: true, offline: true });
+    assert.ok(offline.includes('به اینترنت نیاز دارد'));
+    assert.ok(!offline.includes('<iframe'));
+
+    const unknown = V.renderSnowForecastPanel('unknown', { nameFa: 'ناشناس', open: true });
+    assert.ok(!unknown.includes('<iframe'));
+    assert.ok(unknown.includes('تعریف نشده'));
+
+    const app = read('js/app.js');
+    assert.ok(app.includes('renderSnowForecastPanel'));
+    assert.ok(app.includes("action === 'toggle-snow-forecast'"));
+    assert.ok(app.includes('snowForecastOpen'));
+    const sw = read('service-worker.js');
+    assert.ok(sw.includes("url.hostname === 'www.snow-forecast.com'"));
+    const html = read('index.html');
+    assert.ok(html.includes('id="snow-forecast-panel"'));
+    assert.ok(html.includes('Snow-Forecast.com'));
+  });
+});
+
 describe('polished, smaller resort imagery', () => {
   const css = read('css/components.css');
 
@@ -736,7 +793,7 @@ describe('redesigned shell, styling and PWA', () => {
   });
 
   it('contains the required views and home sections', () => {
-    for (const id of ['view-home', 'view-resorts', 'view-forecast', 'view-about', 'home-best-pick', 'home-resorts', 'home-forecast', 'resorts-list', 'compare-panel', 'resort-detail', 'forecast', 'forecast-week', 'snow-panel']) {
+    for (const id of ['view-home', 'view-resorts', 'view-forecast', 'view-about', 'home-best-pick', 'home-resorts', 'home-forecast', 'resorts-list', 'compare-panel', 'resort-detail', 'forecast', 'forecast-week', 'snow-panel', 'snow-forecast-panel']) {
       assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
     }
     assert.ok(html.includes('امروز کجا اسکی کنیم؟'));
@@ -779,7 +836,7 @@ describe('redesigned shell, styling and PWA', () => {
     ]) {
       assert.ok(sw.includes(`'${p}'`), `service worker missing ${p}`);
     }
-    assert.ok(sw.includes("snowf-v5"));
+    assert.ok(sw.includes("snowf-v6"));
   });
 
   it('manifest uses the redesign colours and keeps all icons', () => {

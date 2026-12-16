@@ -23,7 +23,7 @@ export const APP = {
   nameEn: 'SnowF',
   // Single source of truth for the app version. `package.json` must match
   // (verified by CI). The footer renders it at runtime — never hardcode it.
-  version: '3.5.0',
+  version: '3.6.0',
   timezone: 'Asia/Tehran',
   dataSource: 'Open-Meteo',
   forecastDays: 16,
@@ -44,6 +44,25 @@ export const WEATHER = {
     { max: 48, level: 'veryStrong', label: 'بسیار شدید', bars: 3 },
     { max: Infinity, level: 'storm', label: 'توفنده', bars: 3 },
   ],
+};
+
+// Free Snow-Forecast.com embeddable widget (no API key).
+// The unauthenticated XML/JSON feeds are discontinued; Snow-Forecast offers only
+// this official iframe widget for free, on condition that the visible attribution
+// link back to snow-forecast.com stays intact. Slugs were verified on the live
+// site (case-sensitive resort paths). The widget is an independent second source:
+// it is never merged into Open-Meteo scores or cached by our service worker.
+export const SNOWFORECAST = {
+  name: 'Snow-Forecast.com',
+  origin: 'https://www.snow-forecast.com',
+  elevation: 'mid',
+  units: 'm',
+  slugs: {
+    tochal: 'Tochal',
+    dizin: 'Dizin',
+    darbandsar: 'Darbandsar',
+    shemshak: 'Shemshak',
+  },
 };
 
 // Presentation horizons for the redesigned views. The processing engine still

@@ -52,6 +52,7 @@ const S = {
   compareSort: 'default',
   snowOpen: false,
   snowScope: 'all',
+  snowForecastOpen: false,
   wx: {}, // resortId -> [station result { data, updatedAt, stale, grid } | { error }]
   road: {}, // resortId -> road result
   memo: new Map(),
@@ -532,6 +533,7 @@ function renderForecast() {
   const el = $('forecast');
   const week = $('forecast-week');
   const snow = $('snow-panel');
+  const sf = $('snow-forecast-panel');
   if (!el) return;
   const model = buildForecastModel({
     resorts: S.resorts,
@@ -555,6 +557,20 @@ function renderForecast() {
       resortName: model.selectedResortName,
       horizonDays: APP.forecastDays,
     });
+  }
+  if (sf) {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const open = S.snowForecastOpen && !offline;
+    const key = `${S.resort}|${open ? 1 : 0}|${offline ? 1 : 0}`;
+    // Keep the third-party iframe alive across weather-data re-renders.
+    if (sf.dataset.renderKey !== key) {
+      sf.dataset.renderKey = key;
+      sf.innerHTML = Views.renderSnowForecastPanel(S.resort, {
+        nameFa: model.selectedResortName || S.resorts[S.resort]?.nameFa || '',
+        open,
+        offline,
+      });
+    }
   }
 }
 
@@ -595,7 +611,7 @@ function renderStaleBanner() {
 function renderFooterMeta() {
   const el = $('footer-meta');
   if (el) {
-    el.textContent = `افق: ${UI.faNum(APP.forecastDays)} روز • منبع: ${APP.dataSource} (${MODEL.name}) • کش محلی: ${UI.faNum(Math.round(CACHE_TTL_MS / 60000))} دقیقه`;
+    el.textContent = `افق: ${UI.faNum(APP.forecastDays)} روز • منبع اصلی: ${APP.dataSource} (${MODEL.name}) • منبع دوم: Snow-Forecast.com (ویجت رایگان) • کش محلی: ${UI.faNum(Math.round(CACHE_TTL_MS / 60000))} دقیقه`;
   }
   const v = $('app-version');
   if (v) v.textContent = `برف‌کو نسخه ${UI.faNum(APP.version)}`;
@@ -637,10 +653,23 @@ function onClick(e) {
   if (action === 'select-resort') {
     const id = t.dataset.resort;
     if (!S.resorts[id]) return;
+    if (S.resort !== id) S.snowForecastOpen = false;
     S.resort = id;
     storeSet('resort', id);
     syncForecastRoute();
     renderForecast();
+  } else if (action === 'toggle-snow-forecast') {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (offline) {
+      UI.toast('ویجت Snow-Forecast فقط با اتصال به اینترنت بارگذاری می‌شود');
+      return;
+    }
+    S.snowForecastOpen = !S.snowForecastOpen;
+    renderForecast();
+    if (S.snowForecastOpen) {
+      const panel = $('snow-forecast-panel');
+      if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   } else if (action === 'toggle-snow') {
     S.snowOpen = !S.snowOpen;
     syncForecastRoute();
