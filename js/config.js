@@ -23,10 +23,20 @@ export const APP = {
   nameEn: 'SnowF',
   // Single source of truth for the app version. `package.json` must match
   // (verified by CI). The footer renders it at runtime — never hardcode it.
-  version: '3.3.0',
+  version: '3.4.0',
   timezone: 'Asia/Tehran',
   dataSource: 'Open-Meteo',
   forecastDays: 16,
+};
+
+// Presentation horizons for the redesigned views. The processing engine still
+// computes all APP.forecastDays; these only control how many cards are shown
+// in each view (Home: short multi-day forecast, Detail: 5–7 day row).
+export const VIEW = {
+  homeForecastDays: 5,
+  detailForecastDays: 7,
+  weekDays: 7,
+  compareSorts: ['default', 'ski', 'safety', 'fresh', 'wind'],
 };
 
 export const CACHE_TTL_MS = 60 * 60 * 1000; // 1h: reopening the site within an hour makes NO new request
@@ -476,6 +486,21 @@ export const LIFT_ESTIMATE = [
   { max: 50, label: 'احتمال محدودیت تله‌ها (برآورد)' },
   { max: Infinity, label: 'احتمال توقف تله‌ها (برآورد)' },
 ];
+
+// ---------------------------------------------------------------------------
+// USER-FACING RECOMMENDATION STATUSES
+// The six statuses requested for the decision assistant are a presentation
+// layer over the unchanged verdict engine. They never relax a gate:
+//   • unknown        ← missing/failed data (never invent a score)
+//   • doNotRecommend ← AVOID caused by safety (safety gate / hard stop)
+//   • unsuitable     ← AVOID caused by snow depth or low quality
+//   • acceptable     ← CAUTION
+//   • suitable       ← GO (normal)
+//   • excellent      ← GO with high quality + high safety + low/moderate risk
+// ---------------------------------------------------------------------------
+export const STATUS = {
+  excellent: { skiMin: 75, safetyMin: 80 },
+};
 
 export const LENS = [
   { vlt: '80-95%', fa: 'شفاف', when: 'شب' },

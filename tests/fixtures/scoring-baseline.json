@@ -1,0 +1,662 @@
+{
+  "powder": {
+    "locs": [
+      {
+        "zone": "summit",
+        "failed": false,
+        "temp": -7,
+        "tempMin": -10,
+        "tempMax": -3,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 20,
+        "fresh24hCm": 9,
+        "depthCm": 60,
+        "ski": 87,
+        "safety": 100,
+        "snow": 72,
+        "snowCategory": "powder",
+        "risk": "low",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      },
+      {
+        "zone": "mid",
+        "failed": false,
+        "temp": -7,
+        "tempMin": -10,
+        "tempMax": -3,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 20,
+        "fresh24hCm": 9,
+        "depthCm": 60,
+        "ski": 87,
+        "safety": 100,
+        "snow": 72,
+        "snowCategory": "powder",
+        "risk": "low",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      },
+      {
+        "zone": "low",
+        "failed": false,
+        "temp": -7,
+        "tempMin": -10,
+        "tempMax": -3,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 20,
+        "fresh24hCm": 9,
+        "depthCm": 60,
+        "ski": 87,
+        "safety": 100,
+        "snow": 72,
+        "snowCategory": "powder",
+        "risk": "low",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      }
+    ],
+    "resort": {
+      "failed": false,
+      "ski": 87,
+      "safety": 100,
+      "snowScore": 72,
+      "fresh24hCm": 9,
+      "depthCm": 60,
+      "minSafety": 100,
+      "minSafetyZone": "قله",
+      "risk": "low",
+      "hardStops": []
+    },
+    "verdict": {
+      "verdict": "go",
+      "reasons": [
+        "ترکیب کیفیت و ایمنی مناسب است"
+      ],
+      "safetyGate": false
+    },
+    "window": {
+      "available": true,
+      "start": 7,
+      "end": 16,
+      "label": "07:00 تا 16:00",
+      "avgScore": 72
+    },
+    "bestElev": {
+      "available": true,
+      "zone": "summit",
+      "verdict": "go",
+      "sharedCell": false
+    },
+    "why": {
+      "pros": [
+        "✅ عمق برف عالی (60 سانتی‌متر) (+14)",
+        "✅ سطح پودری (برآورد) (+8)",
+        "✅ برف تازه متوسط (9 سانتی‌متر) (+6)",
+        "✅ دید عالی (20 کیلومتر) (+4)",
+        "✅ آسمان صاف (20٪) (+2)",
+        "✅ دمای مناسب (احساس -12°) (+1)"
+      ],
+      "cons": [],
+      "notes": [
+        "❄ کیفیت سطح برف (برآورد): پودر ❄ — 72/۱۰۰",
+        "🟢 ریسک جوی کوهستان (برآورد): کم"
+      ]
+    },
+    "confidence": {
+      "pct": 80,
+      "label": "بالا",
+      "notes": [
+        "داده‌ی ایستگاه‌ها کاملاً مستقل از هم نیست"
+      ]
+    },
+    "snowOpp": {
+      "score": 49,
+      "label": "خوب",
+      "hasSignal": true,
+      "coldSnowCm": 9
+    }
+  },
+  "storm": {
+    "locs": [
+      {
+        "zone": "summit",
+        "failed": false,
+        "temp": -4,
+        "tempMin": -10,
+        "tempMax": -3,
+        "wind": 60,
+        "gust": 95,
+        "visKm": 0.8,
+        "fresh24hCm": 60,
+        "depthCm": 60,
+        "ski": 22,
+        "safety": 0,
+        "snow": 66,
+        "snowCategory": "fresh",
+        "risk": "high",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      },
+      {
+        "zone": "mid",
+        "failed": false,
+        "temp": -4,
+        "tempMin": -10,
+        "tempMax": -3,
+        "wind": 60,
+        "gust": 95,
+        "visKm": 0.8,
+        "fresh24hCm": 60,
+        "depthCm": 60,
+        "ski": 22,
+        "safety": 0,
+        "snow": 66,
+        "snowCategory": "fresh",
+        "risk": "high",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      },
+      {
+        "zone": "low",
+        "failed": false,
+        "temp": -4,
+        "tempMin": -10,
+        "tempMax": -3,
+        "wind": 60,
+        "gust": 95,
+        "visKm": 0.8,
+        "fresh24hCm": 60,
+        "depthCm": 60,
+        "ski": 22,
+        "safety": 0,
+        "snow": 66,
+        "snowCategory": "fresh",
+        "risk": "high",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      }
+    ],
+    "resort": {
+      "failed": false,
+      "ski": 22,
+      "safety": 0,
+      "snowScore": 66,
+      "fresh24hCm": 60,
+      "depthCm": 60,
+      "minSafety": 0,
+      "minSafetyZone": "قله",
+      "risk": "high",
+      "hardStops": [
+        "گاست توفنده 95 km/h"
+      ]
+    },
+    "verdict": {
+      "verdict": "avoid",
+      "reasons": [
+        "گاست توفنده 95 km/h"
+      ],
+      "safetyGate": true
+    },
+    "window": {
+      "available": true,
+      "start": 7,
+      "end": 16,
+      "label": "07:00 تا 16:00",
+      "avgScore": 2
+    },
+    "bestElev": {
+      "available": true,
+      "zone": "summit",
+      "verdict": "avoid",
+      "sharedCell": false
+    },
+    "why": {
+      "pros": [
+        "✅ عمق برف عالی (60 سانتی‌متر) (+14)",
+        "✅ برف تازه فراوان (60 سانتی‌متر) (+12)",
+        "✅ سطح تازه (برآورد) (+8)"
+      ],
+      "cons": [
+        "⚠️ باد توفنده (باد+گاست ≈62) (-34)",
+        "⚠️ دید بسیار ضعیف (0.8 کیلومتر) (-22)",
+        "⚠️ هوای سرد (احساس -14°) (-5)",
+        "⚠️ برف سنگین حین اسکی (-5)",
+        "🛡 گاست 95 km/h (-70)",
+        "🛡 دید 0.8 کیلومتر (-40)"
+      ],
+      "notes": [
+        "❄ کیفیت سطح برف (برآورد): تازه ❄ — 66/۱۰۰",
+        "🔴 ریسک جوی کوهستان (برآورد): خیلی بالا"
+      ]
+    },
+    "confidence": {
+      "pct": 80,
+      "label": "بالا",
+      "notes": [
+        "داده‌ی ایستگاه‌ها کاملاً مستقل از هم نیست"
+      ]
+    },
+    "snowOpp": {
+      "score": 55,
+      "label": "خوب",
+      "hasSignal": true,
+      "coldSnowCm": 60
+    }
+  },
+  "rain": {
+    "locs": [
+      {
+        "zone": "summit",
+        "failed": false,
+        "temp": 2,
+        "tempMin": -10,
+        "tempMax": 3,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 20,
+        "fresh24hCm": 0,
+        "depthCm": 60,
+        "ski": 58,
+        "safety": 85,
+        "snow": 22,
+        "snowCategory": "wet",
+        "risk": "moderate",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": true,
+          "freezingRain": false
+        }
+      },
+      {
+        "zone": "mid",
+        "failed": false,
+        "temp": 2,
+        "tempMin": -10,
+        "tempMax": 3,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 20,
+        "fresh24hCm": 0,
+        "depthCm": 60,
+        "ski": 58,
+        "safety": 85,
+        "snow": 22,
+        "snowCategory": "wet",
+        "risk": "moderate",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": true,
+          "freezingRain": false
+        }
+      },
+      {
+        "zone": "low",
+        "failed": false,
+        "temp": 2,
+        "tempMin": -10,
+        "tempMax": 3,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 20,
+        "fresh24hCm": 0,
+        "depthCm": 60,
+        "ski": 58,
+        "safety": 85,
+        "snow": 22,
+        "snowCategory": "wet",
+        "risk": "moderate",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": true,
+          "freezingRain": false
+        }
+      }
+    ],
+    "resort": {
+      "failed": false,
+      "ski": 58,
+      "safety": 85,
+      "snowScore": 22,
+      "fresh24hCm": 0,
+      "depthCm": 60,
+      "minSafety": 85,
+      "minSafetyZone": "قله",
+      "risk": "moderate",
+      "hardStops": []
+    },
+    "verdict": {
+      "verdict": "go",
+      "reasons": [
+        "ترکیب کیفیت و ایمنی مناسب است"
+      ],
+      "safetyGate": false
+    },
+    "window": {
+      "available": true,
+      "start": 7,
+      "end": 16,
+      "label": "07:00 تا 16:00",
+      "avgScore": 66
+    },
+    "bestElev": {
+      "available": true,
+      "zone": "summit",
+      "verdict": "go",
+      "sharedCell": false
+    },
+    "why": {
+      "pros": [
+        "✅ عمق برف عالی (60 سانتی‌متر) (+14)",
+        "✅ دید عالی (20 کیلومتر) (+4)",
+        "✅ دمای ایده‌آل اسکی (احساس -8°) (+4)",
+        "✅ آسمان صاف (20٪) (+2)"
+      ],
+      "cons": [
+        "⚠️ برف خیس (برآورد) (-10)",
+        "⚠️ باران حین اسکی (4.5 م‌م) (-8)",
+        "🛡 باران روی برف (-15)"
+      ],
+      "notes": [
+        "❄ کیفیت سطح برف (برآورد): خیس / آبکی — 22/۱۰۰",
+        "🟡 ریسک جوی کوهستان (برآورد): متوسط",
+        "🌧️ باران روی برف — سطح لغزنده و سنگین"
+      ]
+    },
+    "confidence": {
+      "pct": 80,
+      "label": "بالا",
+      "notes": [
+        "داده‌ی ایستگاه‌ها کاملاً مستقل از هم نیست"
+      ]
+    },
+    "snowOpp": {
+      "score": 6,
+      "label": "برفی پیش‌بینی نمی‌شود",
+      "hasSignal": false,
+      "coldSnowCm": 0
+    }
+  },
+  "fog": {
+    "locs": [
+      {
+        "zone": "summit",
+        "failed": false,
+        "temp": -7,
+        "tempMin": -10,
+        "tempMax": -3,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 0.6,
+        "fresh24hCm": 0,
+        "depthCm": 60,
+        "ski": 51,
+        "safety": 60,
+        "snow": 64,
+        "snowCategory": "packed",
+        "risk": "low",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      },
+      {
+        "zone": "mid",
+        "failed": false,
+        "temp": -7,
+        "tempMin": -10,
+        "tempMax": -3,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 0.6,
+        "fresh24hCm": 0,
+        "depthCm": 60,
+        "ski": 51,
+        "safety": 60,
+        "snow": 64,
+        "snowCategory": "packed",
+        "risk": "low",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      },
+      {
+        "zone": "low",
+        "failed": false,
+        "temp": -7,
+        "tempMin": -10,
+        "tempMax": -3,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 0.6,
+        "fresh24hCm": 0,
+        "depthCm": 60,
+        "ski": 51,
+        "safety": 60,
+        "snow": 64,
+        "snowCategory": "packed",
+        "risk": "low",
+        "flags": {
+          "refreeze": false,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      }
+    ],
+    "resort": {
+      "failed": false,
+      "ski": 51,
+      "safety": 60,
+      "snowScore": 64,
+      "fresh24hCm": 0,
+      "depthCm": 60,
+      "minSafety": 60,
+      "minSafetyZone": "قله",
+      "risk": "low",
+      "hardStops": []
+    },
+    "verdict": {
+      "verdict": "caution",
+      "reasons": [
+        "ایمنی 60/۱۰۰ — برای رأی «برو» حداقل 65 لازم است"
+      ],
+      "safetyGate": true
+    },
+    "window": {
+      "available": true,
+      "start": 7,
+      "end": 16,
+      "label": "07:00 تا 16:00",
+      "avgScore": 48
+    },
+    "bestElev": {
+      "available": true,
+      "zone": "summit",
+      "verdict": "caution",
+      "sharedCell": false
+    },
+    "why": {
+      "pros": [
+        "✅ عمق برف عالی (60 سانتی‌متر) (+14)",
+        "✅ سطح کوبیده مناسب (برآورد) (+4)",
+        "✅ آسمان صاف (20٪) (+2)",
+        "✅ دمای مناسب (احساس -12°) (+1)"
+      ],
+      "cons": [
+        "⚠️ دید بسیار ضعیف (0.6 کیلومتر) (-22)",
+        "🛡 دید 0.6 کیلومتر (-40)"
+      ],
+      "notes": [
+        "❄ کیفیت سطح برف (برآورد): کوبیده و مناسب — 64/۱۰۰",
+        "🟢 ریسک جوی کوهستان (برآورد): کم"
+      ]
+    },
+    "confidence": {
+      "pct": 80,
+      "label": "بالا",
+      "notes": [
+        "داده‌ی ایستگاه‌ها کاملاً مستقل از هم نیست"
+      ]
+    },
+    "snowOpp": {
+      "score": 12,
+      "label": "برفی پیش‌بینی نمی‌شود",
+      "hasSignal": false,
+      "coldSnowCm": 0
+    }
+  },
+  "refreezeDay1": {
+    "locs": [
+      {
+        "zone": "summit",
+        "failed": false,
+        "temp": -1,
+        "tempMin": -11,
+        "tempMax": 0,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 20,
+        "fresh24hCm": 0,
+        "depthCm": 60,
+        "ski": 68,
+        "safety": 100,
+        "snow": 48,
+        "snowCategory": "refrozen",
+        "risk": "low",
+        "flags": {
+          "refreeze": true,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      },
+      {
+        "zone": "mid",
+        "failed": false,
+        "temp": -1,
+        "tempMin": -11,
+        "tempMax": 0,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 20,
+        "fresh24hCm": 0,
+        "depthCm": 60,
+        "ski": 68,
+        "safety": 100,
+        "snow": 48,
+        "snowCategory": "refrozen",
+        "risk": "low",
+        "flags": {
+          "refreeze": true,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      },
+      {
+        "zone": "low",
+        "failed": false,
+        "temp": -1,
+        "tempMin": -11,
+        "tempMax": 0,
+        "wind": 12,
+        "gust": 20,
+        "visKm": 20,
+        "fresh24hCm": 0,
+        "depthCm": 60,
+        "ski": 68,
+        "safety": 100,
+        "snow": 48,
+        "snowCategory": "refrozen",
+        "risk": "low",
+        "flags": {
+          "refreeze": true,
+          "rainOnSnow": false,
+          "freezingRain": false
+        }
+      }
+    ],
+    "resort": {
+      "failed": false,
+      "ski": 68,
+      "safety": 100,
+      "snowScore": 48,
+      "fresh24hCm": 0,
+      "depthCm": 60,
+      "minSafety": 100,
+      "minSafetyZone": "قله",
+      "risk": "low",
+      "hardStops": []
+    },
+    "verdict": {
+      "verdict": "go",
+      "reasons": [
+        "ترکیب کیفیت و ایمنی مناسب است"
+      ],
+      "safetyGate": false
+    },
+    "window": {
+      "available": true,
+      "start": 7,
+      "end": 16,
+      "label": "07:00 تا 16:00",
+      "avgScore": 78
+    },
+    "bestElev": {
+      "available": true,
+      "zone": "summit",
+      "verdict": "go",
+      "sharedCell": false
+    },
+    "why": {
+      "pros": [
+        "✅ عمق برف عالی (60 سانتی‌متر) (+14)",
+        "✅ دید عالی (20 کیلومتر) (+4)",
+        "✅ دمای ایده‌آل اسکی (احساس -8°) (+4)",
+        "✅ آسمان صاف (20٪) (+2)"
+      ],
+      "cons": [
+        "⚠️ احتمال سطح یخ‌زده (برآورد) (-8)"
+      ],
+      "notes": [
+        "❄ کیفیت سطح برف (برآورد): احتمالاً یخ‌زده — 48/۱۰۰",
+        "🟢 ریسک جوی کوهستان (برآورد): کم"
+      ]
+    },
+    "confidence": {
+      "pct": 80,
+      "label": "بالا",
+      "notes": [
+        "داده‌ی ایستگاه‌ها کاملاً مستقل از هم نیست"
+      ]
+    },
+    "snowOpp": {
+      "score": 12,
+      "label": "برفی پیش‌بینی نمی‌شود",
+      "hasSignal": false,
+      "coldSnowCm": 0
+    }
+  }
+}

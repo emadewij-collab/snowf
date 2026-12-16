@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="تصویر شماتیک کوهستان شمشک">
+  <rect width="640" height="360" fill="#e9f5fc"/>
+  <circle cx="512" cy="86" r="28" fill="#ffffff" opacity="0.9"/>
+  <path d="M0 360 L0 270 L110 210 L210 246 L318 140 L408 220 L500 176 L640 252 L640 360 Z" fill="#a4d6ec"/>
+  <path d="M318 140 L360 194 L332 182 L316 204 L294 178 L278 188 Z" fill="#ffffff"/>
+  <path d="M500 176 L534 214 L512 208 L500 226 L482 206 L468 212 Z" fill="#ffffff"/>
+  <path d="M0 360 L0 312 L126 260 L244 302 L386 236 L508 300 L640 264 L640 360 Z" fill="#16456d"/>
+  <path d="M0 360 L0 340 L150 310 L322 344 L496 318 L640 342 L640 360 Z" fill="#0b2b47"/>
+  <path d="M120 360 L152 300 L184 360 Z" fill="#0b2b47"/>
+  <path d="M206 360 L230 320 L254 360 Z" fill="#16456d"/>
+  <path d="M454 360 L486 302 L518 360 Z" fill="#0b2b47"/>
+</svg>

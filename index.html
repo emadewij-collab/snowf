@@ -3,28 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>برف‌کو | امروز کجا بریم اسکی؟</title>
-  <meta name="description" content="دستیار تصمیم اسکی: مقایسه توچال، دیزین، دربندسر و شمشک — کیفیت برف، ایمنی، بهترین ساعت و بهترین روز">
-  <meta name="theme-color" content="#0ea5e9">
+  <title>برف‌کو | امروز کجا اسکی کنیم؟</title>
+  <meta name="description" content="دستیار تصمیم اسکی: بهترین پیست امروز، کیفیت اسکی، ایمنی، برف تازه و پیش‌بینی توچال، دیزین، دربندسر و شمشک">
+  <meta name="theme-color" content="#16456d">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
 
   <!-- Version: rendered at runtime from js/config.js (APP.version) -->
 
-  <!-- Fonts: Vazirmatn -->
+  <!-- Font: Vazirmatn only -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="preconnect" href="https://unpkg.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&display=swap" rel="stylesheet">
 
-  <!--
-    Modulepreload: the app is 13 ES modules in a 3-level deep import graph.
-    Without this the browser discovers them in 3 sequential round trips
-    (app.js -> its imports -> config/weather), which delays the first
-    weather request by ~700 ms. Preloading fetches all of them in parallel.
-  -->
+  <!-- Modulepreload: keep the ES module graph flat and parallel -->
   <link rel="modulepreload" href="./js/app.js">
   <link rel="modulepreload" href="./js/config.js">
   <link rel="modulepreload" href="./js/weather.js">
@@ -37,183 +30,165 @@
   <link rel="modulepreload" href="./js/snow-quality.js">
   <link rel="modulepreload" href="./js/recommendation.js">
   <link rel="modulepreload" href="./js/comparison.js">
-  <link rel="modulepreload" href="./js/charts.js">
+  <link rel="modulepreload" href="./js/resort-analysis.js">
+  <link rel="modulepreload" href="./js/decision.js">
+  <link rel="modulepreload" href="./js/router.js">
+  <link rel="modulepreload" href="./js/views.js">
   <link rel="modulepreload" href="./js/ui.js">
-
-  <!-- Tailwind CSS (browser build) — kept render-blocking to avoid a flash of unstyled content -->
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-  <!-- Lucide Icons — pinned version, deferred (it only runs after the DOM exists) -->
-  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <!-- Chart.js به‌تأخیر و فقط هنگام باز شدن نمودار ساعتی بارگذاری می‌شود (js/charts.js) -->
+  <link rel="modulepreload" href="./js/charts.js">
 
   <link rel="stylesheet" href="./css/themes.css">
   <link rel="stylesheet" href="./css/main.css">
   <link rel="stylesheet" href="./css/components.css">
 </head>
-<body class="theme-snow flex flex-col">
+<body>
+  <a class="skip-link" href="#main">رفتن به محتوای اصلی</a>
 
-  <!-- Aurora Background -->
-  <div class="aurora-container" aria-hidden="true">
-    <div class="aurora-particle" style="width: 300px; height: 300px; background: #8b5cf6; top: 10%; left: 10%; animation-delay: 0s;"></div>
-    <div class="aurora-particle" style="width: 400px; height: 400px; background: #06b6d4; top: 30%; right: 10%; animation-delay: 2s;"></div>
-    <div class="aurora-particle" style="width: 250px; height: 250px; background: #a855f7; bottom: 20%; left: 30%; animation-delay: 4s;"></div>
-    <div class="aurora-particle" style="width: 350px; height: 350px; background: #22d3d1; top: 50%; right: 30%; animation-delay: 6s;"></div>
-  </div>
+  <!-- Compact header (desktop nav) -->
+  <header class="app-header">
+    <a class="brand" href="#/home" aria-label="برف‌کو — خانه">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <path d="M3 25 L12 9 L17 18 L21 12 L29 25 Z"/>
+          <path d="M9.5 13.5 L12 16 L14.5 13.5"/>
+        </svg>
+      </span>
+      <span class="brand-text"><b>برف‌کو</b><small>دستیار تصمیم اسکی</small></span>
+    </a>
 
-  <!-- Header -->
-  <header class="w-full px-4 py-5 flex flex-col md:flex-row justify-between items-center max-w-7xl mx-auto gap-4">
-    <div class="flex items-center gap-3">
-      <div class="p-3 rounded-2xl accent-bg text-white shadow-lg" style="color: var(--accent-contrast)">
-        <i data-lucide="mountain-snow" class="w-8 h-8" aria-hidden="true"></i>
-      </div>
-      <div>
-        <h1 class="text-3xl font-black">برف‌کو</h1>
-        <p class="text-xs opacity-70 font-bold mt-1">دستیار تصمیم اسکی‌بازان</p>
-      </div>
-    </div>
+    <nav class="main-nav desktop-nav" aria-label="ناوبری اصلی">
+      <a href="#/home" data-nav="home">خانه</a>
+      <a href="#/resorts" data-nav="resorts">پیست‌ها</a>
+      <a href="#/forecast" data-nav="forecast">پیش‌بینی</a>
+      <a href="#/about" data-nav="about">درباره پروژه</a>
+    </nav>
 
-    <div class="flex items-center gap-2 flex-wrap justify-center">
-      <div class="glass-card px-4 py-2 rounded-xl flex items-center gap-3 text-sm font-bold no-print">
-        <i data-lucide="clock" class="w-4 h-4 opacity-60 shrink-0" aria-hidden="true"></i>
-        <div class="flex flex-col leading-tight">
-          <span id="live-date" aria-label="تاریخ"></span>
-          <span id="live-time" class="dir-ltr tnum text-sm opacity-75" aria-label="ساعت"></span>
-        </div>
+    <div class="header-meta">
+      <div class="clock" aria-label="تاریخ و ساعت">
+        <span id="live-date"></span>
+        <span id="live-time" class="dir-ltr tnum" aria-label="ساعت"></span>
       </div>
-      <div class="flex glass-card rounded-full p-1.5 no-print" role="group" aria-label="انتخاب تم">
-        <button data-theme="theme-sun" class="theme-btn p-2.5 rounded-full hover:bg-white/40 transition-all text-amber-500" title="آفتابی" aria-label="تم آفتابی"><i data-lucide="sun" class="w-5 h-5" aria-hidden="true"></i></button>
-        <button data-theme="theme-snow" class="theme-btn p-2.5 rounded-full hover:bg-white/40 transition-all text-sky-500" title="برفی" aria-label="تم برفی"><i data-lucide="snowflake" class="w-5 h-5" aria-hidden="true"></i></button>
-        <button data-theme="theme-night" class="theme-btn p-2.5 rounded-full hover:bg-white/40 transition-all text-indigo-400" title="شب" aria-label="تم شب"><i data-lucide="moon" class="w-5 h-5" aria-hidden="true"></i></button>
-        <button data-theme="theme-aurora" class="theme-btn p-2.5 rounded-full hover:bg-white/40 transition-all text-purple-400" title="شفق قطبی" aria-label="تم شفق قطبی"><i data-lucide="sparkles" class="w-5 h-5" aria-hidden="true"></i></button>
-      </div>
+      <div id="last-update" class="last-update" role="status" aria-live="polite"></div>
     </div>
   </header>
 
-  <!-- Main -->
-  <main class="flex-grow px-4 pb-16 max-w-7xl mx-auto w-full">
+  <main id="main" class="app-main">
+    <div id="stale-banner" class="hidden" role="alert"></div>
+    <div id="global-error" class="hidden" role="alert"></div>
+    <div id="loading" class="loading hidden" role="status"><span>در حال دریافت اطلاعات هواشناسی…</span></div>
 
-    <!-- Stale / offline banner -->
-    <div id="stale-banner" class="hidden max-w-4xl mx-auto mb-6" role="alert"></div>
-
-    <!-- HERO: Where should we go today? -->
-    <section id="hero" class="max-w-4xl mx-auto mb-6 fade-in" aria-label="امروز کجا بریم">
-      <div class="glass-card rounded-3xl p-5 md:p-6">
-        <div id="hero-body" aria-live="polite">
-          <div class="skeleton h-28 mb-3"></div>
-          <div class="skeleton h-12 mb-2"></div>
-          <div class="skeleton h-12"></div>
-        </div>
+    <!-- خانه -->
+    <section id="view-home" class="view" aria-label="خانه">
+      <div class="page-intro">
+        <h1>امروز کجا اسکی کنیم؟</h1>
+        <p>بهترین پیست امروز، وضعیت برف و ایمنی — در چند ثانیه تصمیم بگیر.</p>
       </div>
+      <section id="home-best-pick" class="home-section" aria-live="polite">
+        <div class="card best-pick best-empty"><div class="skeleton-line wide"></div><div class="skeleton-line"></div></div>
+      </section>
+      <section id="home-resorts" class="home-section" aria-label="وضعیت پیست‌ها"></section>
+      <section id="home-forecast" class="home-section" aria-label="پیش‌بینی چند روز آینده"></section>
     </section>
 
-    <!-- Controls -->
-    <section class="flex flex-col items-center my-5 gap-3" aria-label="کنترل‌ها">
-      <div id="resort-pills" class="glass-card rounded-2xl p-2 flex flex-wrap justify-center gap-1" role="group" aria-label="انتخاب پیست"></div>
-
-      <div class="flex flex-wrap items-center justify-center gap-2">
-        <button id="btn-snow" class="btn btn-ghost text-sm" aria-label="کی برف میاد؟">
-          <i data-lucide="snowflake" class="w-4 h-4 inline-block ml-1" aria-hidden="true"></i>
-          کی برف میاد؟
-        </button>
-        <button id="btn-compare" class="btn btn-ghost text-sm" aria-label="مقایسه پیست‌ها">
-          <i data-lucide="git-compare" class="w-4 h-4 inline-block ml-1" aria-hidden="true"></i>
-          مقایسه پیست‌ها
-        </button>
-        <button id="btn-share" class="btn btn-ghost text-sm" aria-label="اشتراک‌گذاری">
-          <i data-lucide="share-2" class="w-4 h-4 inline-block ml-1" aria-hidden="true"></i>
-          اشتراک‌گذاری
-        </button>
-      </div>
+    <!-- پیش‌بینی (comes before resort detail in the DOM by legacy invariant) -->
+    <section id="view-forecast" class="view hidden" aria-label="پیش‌بینی">
+      <section id="forecast" class="forecast-section" aria-label="پیش‌بینی روزهای آینده"></section>
+      <div id="forecast-week"></div>
+      <section id="snow-panel" class="forecast-section" aria-label="روزهای برفی"></section>
     </section>
 
-    <!-- Snow opportunity / best days -->
-    <section id="snow-panel" class="hidden max-w-4xl mx-auto mb-8 fade-in" aria-label="بهترین روزهای برفی"></section>
-
-    <!-- Road estimate -->
-    <div id="road-panel" class="hidden max-w-4xl mx-auto mb-8 fade-in" aria-label="برآورد شرایط مسیر"></div>
-
-    <!-- Compare -->
-    <section id="compare-panel" class="hidden max-w-6xl mx-auto mb-8 fade-in" aria-label="مقایسه پیست‌ها"></section>
-
-    <!-- Loading (cold start only) -->
-    <div id="loading" class="hidden flex-col items-center justify-center py-16" role="status">
-      <div class="w-12 h-12 border-4 rounded-full animate-spin" style="border-color: var(--border); border-top-color: var(--accent);"></div>
-      <p class="text-sm font-bold mt-4 opacity-60">در حال دریافت اطلاعات...</p>
-    </div>
-
-    <!-- Global error -->
-    <div id="global-error" class="hidden max-w-2xl mx-auto mb-8 text-center" role="alert"></div>
-
-    <!-- Day rail: the 16-day forecast IS the day selector -->
-    <section id="forecast" class="hidden max-w-7xl mx-auto mt-6 mb-4 fade-in" aria-label="پیش‌بینی و انتخاب روز">
-      <div class="flex items-center justify-between gap-2 flex-wrap mb-2">
-        <h2 class="section-title !mb-0">📅 ۱۶ روز آینده <span id="forecast-resort" class="text-base font-bold opacity-70"></span></h2>
-        <span class="meta-line">روی هر روز بزن تا جزئیاتش پایین باز شود</span>
-      </div>
-      <div id="forecast-strip" class="fc-strip" role="tablist" aria-label="انتخاب روز"></div>
+    <!-- پیست‌ها + مقایسه + جزئیات -->
+    <section id="view-resorts" class="view hidden" aria-label="پیست‌ها">
+      <section id="resorts-list" aria-label="فهرست پیست‌ها"></section>
+      <section id="compare-panel" class="hidden" aria-label="مقایسه پیست‌ها"></section>
+      <section id="resort-detail" aria-label="جزئیات پیست"></section>
     </section>
 
-    <!-- Resort detail -->
-    <section id="resort-detail" class="max-w-7xl mx-auto" aria-label="جزئیات پیست"></section>
+    <!-- درباره پروژه -->
+    <section id="view-about" class="view hidden" aria-label="درباره پروژه">
+      <div class="page-intro">
+        <h1>درباره پروژه</h1>
+        <p>برف‌کو یک دستیار تصمیم اسکی است؛ نه یک داشبورد هواشناسی.</p>
+      </div>
 
-    <!-- Week table (collapsed) -->
-    <section id="analysis" class="hidden max-w-4xl mx-auto mt-6 fade-in" aria-label="جدول هفته"></section>
+      <section class="card about-card">
+        <h2>چطور تصمیم می‌گیریم؟</h2>
+        <p>برای هر پیست و هر روز، ابتدا کیفیت اسکی و ایمنی به‌صورت دو شاخص مستقل از ۰ تا ۱۰۰ محاسبه می‌شوند. رأی نهایی از موتور تصمیم گرفته می‌شود و ایمنی هرگز با کیفیت جبران نمی‌شود: اگر ایمنی پایین باشد، حتی با برف عالی هم رأی مثبت داده نمی‌شود.</p>
+        <p>عددی که می‌بینید برآوردی از روی پیش‌بینی مدل هوا است؛ برای قضاوت، برچسب وضعیت را بخوانید نه فقط عدد را.</p>
+      </section>
 
-    <!-- Methodology (short) -->
-    <section class="max-w-4xl mx-auto mt-10 fade-in">
-      <details class="snowf-details">
-        <summary>📐 روش کار و محدودیت‌ها</summary>
-        <div class="details-body text-sm leading-7 opacity-90">
-          <p><b>شاخص کیفیت اسکی (۰–۱۰۰):</b> ترکیب عمق برف، برف تازه ۲۴ ساعته، وضعیت سطح برف (برآورد)، باد (با گاست)، دید، دمای احساسی، ابر و بارش حین اسکی. هر عامل فقط یک‌بار اثر می‌گذارد.</p>
-          <p><b>شاخص ایمنی (۰–۱۰۰):</b> مستقل از کیفیت؛ بر اساس گاست باد، دید، شدت بارش، باران روی برف/یخ‌زده، سرمای شدید، ناپایداری همرفتی و بدتر شدن شرایط. <b>اگر ایمنی پایین باشد، توصیه هرگز «برو» نمی‌شود</b> — حتی با برف عالی. رتبه‌ی کلی هرگز به‌جای ایمنی قرائت نشود.</p>
-          <p><b>معنی اعداد:</b> اعداد برآوردی‌اند و دقت علمی ندارند؛ برای قضاوت، باند را ببینید: <b>۸۰+ خوب • ۶۵+ قابل قبول • ۵۰+ متوسط • ۳۵+ ضعیف • کمتر از ۳۵ نامناسب.</b></p>
-          <p><b>پایه توصیه:</b> میزان کاملی، تازگی و هماهنگی داده‌های موجود — <b>احتمال درست بودن پیش‌بینی نیست.</b></p>
-          <p><b>ریسک جوی کوهستان:</b> صرفاً برآوردی از روی داده هواشناسی است و <b>نمی‌تواند جایگزین گزارش رسمی بهمن، اطلاعیه پیست یا توصیه کارشناسان کوهستان باشد.</b></p>
-          <p><b>دقت داده:</b> مدل هواشناسی روی شبکه‌ای حدود ۱۱ کیلومتری اجرا می‌شود، پس باد و بارشِ ایستگاه‌های یک پیست عملاً یکسان‌اند. فقط <b>دما</b> به‌ازای ارتفاع تفکیک می‌شود: مختصات هر ایستگاه طوری انتخاب شده که ارتفاع DEM آن با ارتفاع واقعی ایستگاه بخواند و باقی‌مانده‌ی اختلاف با نرخ گرادیان ۶٫۵ درجه بر کیلومتر اصلاح می‌شود. به همین دلیل «بهترین ارتفاع» در پیست‌هایی که ایستگاه‌هایشان روی یک سلول شبکه می‌افتند، نشانه‌ی داده‌ی مستقل نیست — و ما این را در بخش «جزئیات فنی محاسبه» پایین کارت پیست، پشت یک کلیک، صریح می‌گوییم.</p>
-          <p class="meta-line mt-2">منبع داده: Open-Meteo (رایگان، بدون کلید) • همه فرمول‌ها در فایل <span class="dir-ltr">js/config.js</span> مستند و قابل تنظیم‌اند.</p>
-        </div>
-      </details>
-      <details class="snowf-details mt-2">
-        <summary>📖 راهنمای اصطلاحات (برای شروع ساده)</summary>
-        <div class="details-body text-sm leading-7 opacity-90">
-          <div class="grid grid-cols-1 gap-2">
-            <div class="soft-card p-3"><b>شاخص کیفیت اسکی:</b> چقدر اسکی در این پیست «دوست‌داشتنی» است (برف، باد، دید، دما). یک برآورد است.</div>
-            <div class="soft-card p-3"><b>ایمنی:</b> میزان خطر فیزیکی شرایط جوی. این شاخص رأی را محدود می‌کند و با کیفیت جبران نمی‌شود.</div>
-            <div class="soft-card p-3"><b>وضعیت برف:</b> وضعیت احتمالی سطح برف (پودر، کوبیده، خیس، یخ‌زده…) — فقط برآورد. با «کیفیت اسکی» یکی نیست: کیفیت اسکی تجربه‌ی کلی است.</div>
-            <div class="soft-card p-3"><b>گاست باد:</b> ضربه‌های لحظه‌ای و شدیدترِ باد؛ مهم‌ترین عامل ایمنی.</div>
-            <div class="soft-card p-3"><b>فرصت برف:</b> آیا در روزهای آینده «برف قابل استفاده‌ای» می‌آید؟</div>
-            <div class="soft-card p-3"><b>پایه توصیه:</b> داده‌ها چقدر کامل و هماهنگ بوده‌اند (نه احتمال صحت پیش‌بینی).</div>
-            <div class="soft-card p-3"><b>برآورد:</b> نتیجه‌ای که از داده‌های مدل هوا مشتق شده و ممکن است با واقعیت کوهستان تفاوت داشته باشد.</div>
-          </div>
-        </div>
-      </details>
+      <section class="card about-card" aria-label="وضعیت‌های توصیه">
+        <h2>وضعیت‌های توصیه</h2>
+        <ul class="status-legend">
+          <li><span class="status-badge status-excellent">عالی برای اسکی</span><span>کیفیت اسکی و ایمنی هر دو در سطح بالا هستند؛ امروز روز خوبی برای اسکی است.</span></li>
+          <li><span class="status-badge status-suitable">مناسب برای اسکی</span><span>شرایط کلی برای اسکی مناسب است؛ پیش از حرکت وضعیت پیست را بررسی کن.</span></li>
+          <li><span class="status-badge status-acceptable">قابل قبول</span><span>اسکی ممکن است اما با احتیاط؛ محدودیت‌ها را جدی بگیر.</span></li>
+          <li><span class="status-badge status-unsuitable">شرایط نامناسب</span><span>برف کافی یا کیفیت مناسبی وجود ندارد؛ رفتن پیشنهاد نمی‌شود.</span></li>
+          <li><span class="status-badge status-doNotRecommend">توصیه نمی‌شود</span><span>ایمنی پایین است یا هشدار جدی جوی وجود دارد؛ رفتن توصیه نمی‌شود.</span></li>
+          <li><span class="status-badge status-unknown">اطلاعات کافی موجود نیست</span><span>داده‌ای برای این پیست در دسترس نیست؛ امتیازی اعلام نمی‌کنیم.</span></li>
+        </ul>
+      </section>
+
+      <section class="card about-card">
+        <h2>تفکیک نوع داده</h2>
+        <ul class="provenance-about">
+          <li><span class="provenance provenance-model">مدل‌شده</span> پیش‌بینی عددی هواشناسی (Open-Meteo) برای دما، باد، دید، ابر و بارش. این داده‌ها اندازه‌گیری لحظه‌ای ایستگاه نیستند.</li>
+          <li><span class="provenance provenance-estimate">برآورد</span> اعداد مشتق از مدل: کیفیت اسکی، ایمنی، وضعیت سطح برف و ریسک جوی. دقت علمی قطعی ندارند.</li>
+          <li><span class="provenance provenance-real">واقعی / اندازه‌گیری‌شده</span> این نسخه داده‌ی زنده‌ی حسگر یا ایستگاه هواشناسی ندارد؛ چنین داده‌ای نمایش داده نمی‌شود.</li>
+        </ul>
+      </section>
+
+      <section class="card about-card">
+        <h2>محدودیت‌ها و نکات مهم</h2>
+        <p><b>ایمنی و ریسک:</b> شاخص ایمنی و ریسک جوی برآورد خودکار از روی داده‌ی هواشناسی‌اند و نمی‌توانند جایگزین گزارش رسمی بهمن، اطلاعیه‌ی پیست یا توصیه‌ی کارشناسان کوهستان شوند.</p>
+        <p><b>مدل و ارتفاع:</b> مدل هواشناسی روی شبکه‌ای حدود ۱۱ کیلومتری اجرا می‌شود؛ باد و بارشِ ایستگاه‌های یک پیست معمولاً یکسان است و فقط دما به‌ازای ارتفاع تصحیح می‌شود.</p>
+        <p><b>داده‌ی ذخیره‌شده و آفلاین:</b> پیش‌بینی‌ها با اعتبار زمانی در دستگاه ذخیره می‌شوند. اگر داده قدیمی یا آفلاین باشد، با برچسب واضح نمایش داده می‌شود و مقدار جعلی ساخته نمی‌شود.</p>
+        <p><b>نصب و آفلاین:</b> برف‌کو یک وب‌اپ نصب‌پذیر است و فایل‌های ثابت آن برای استفاده‌ی آفلاین کش می‌شوند؛ پیش‌بینی تازه به اینترنت نیاز دارد.</p>
+        <p class="meta-note">منبع داده: Open-Meteo (رایگان، بدون کلید) • فرمول‌ها و آستانه‌ها در <span class="dir-ltr">js/config.js</span> مستند شده‌اند.</p>
+      </section>
     </section>
   </main>
 
-  <!-- Hourly chart modal -->
-  <div id="hourly-modal" class="fixed inset-0 z-50 hidden items-center justify-center modal-overlay p-4" role="dialog" aria-modal="true" aria-label="نمودار ساعتی">
-    <div class="glass-card w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl">
-      <div class="flex justify-between items-center p-4 border-b" style="border-color: var(--border)">
-        <h3 id="modal-title" class="font-black text-xl">نمودار ساعتی</h3>
-        <button id="btn-close-modal" class="p-2 rounded-full hover:bg-white/20 transition-colors" aria-label="بستن">
-          <i data-lucide="x" class="w-6 h-6" aria-hidden="true"></i>
-        </button>
+  <!-- Mobile bottom navigation -->
+  <nav class="main-nav bottom-nav" aria-label="ناوبری موبایل">
+    <a href="#/home" data-nav="home" aria-label="خانه">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 L12 3 L21 11"/><path d="M5 10 V21 H19 V10"/></svg>
+      <span>خانه</span>
+    </a>
+    <a href="#/resorts" data-nav="resorts" aria-label="پیست‌ها">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20 L9 6 L13 14 L16 9 L22 20 Z"/><path d="M7.5 9.5 L9 11 L10.5 9.5"/></svg>
+      <span>پیست‌ها</span>
+    </a>
+    <a href="#/forecast" data-nav="forecast" aria-label="پیش‌بینی">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10 H21 M8 3 V7 M16 3 V7"/></svg>
+      <span>پیش‌بینی</span>
+    </a>
+    <a href="#/about" data-nav="about" aria-label="درباره پروژه">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11 V17 M12 7.5 V8"/></svg>
+      <span>درباره پروژه</span>
+    </a>
+  </nav>
+
+  <!-- Hourly chart modal (optional, collapsed behind station's chart button) -->
+  <div id="hourly-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="نمودار ساعتی">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title">نمودار ساعتی</h3>
+        <button type="button" id="btn-close-modal" class="icon-btn" aria-label="بستن">✕</button>
       </div>
-      <div class="p-4" style="height: min(46vh, 360px)">
-        <canvas id="hourly-chart" class="w-full h-full" aria-label="نمودار ساعتی دما، باد، برف و امتیاز"></canvas>
+      <div class="modal-chart-wrap">
+        <canvas id="hourly-chart" aria-label="نمودار ساعتی دما، باد، برف و امتیاز"></canvas>
       </div>
     </div>
   </div>
 
-  <!-- Footer -->
-  <footer class="w-full py-8 text-center text-xs opacity-70 border-t px-4" style="border-color: var(--border)">
-    <p class="tnum dir-ltr mb-1 font-bold"><span id="app-version">SnowF</span> • Data: Open-Meteo</p>
-    <p id="footer-meta" class="meta-line mb-2"></p>
-    <p class="max-w-2xl mx-auto leading-6">⚠️ شاخص‌های ایمنی و ریسک این سایت برآورد خودکار از روی داده هواشناسی‌اند و جایگزین گزارش رسمی، اطلاعیه پیست و قضاوت کارشناسان نیستند.</p>
-    <p class="mt-2">طراحی شده با ❤️ برای اسکی‌بازان ایران</p>
+  <footer class="app-footer">
+    <p class="footer-brand"><span id="app-version">SnowF</span> • منبع داده: Open-Meteo</p>
+    <p id="footer-meta" class="meta-note"></p>
+    <p class="footer-note">⚠️ شاخص‌های ایمنی و ریسک این سایت برآورد خودکار از روی داده‌ی هواشناسی‌اند و جایگزین گزارش رسمی بهمن، اطلاعیه‌ی پیست یا قضاوت کارشناسان نیستند.</p>
   </footer>
 
-  <div id="toast" class="toast" role="status"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="./js/app.js"></script>
 </body>

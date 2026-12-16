@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="تصویر شماتیک کوهستان دیزین">
+  <rect width="640" height="360" fill="#dff1fa"/>
+  <circle cx="112" cy="82" r="30" fill="#ffffff" opacity="0.9"/>
+  <path d="M0 360 L0 274 L96 214 L196 250 L306 122 L392 202 L486 152 L640 262 L640 360 Z" fill="#78bfe0"/>
+  <path d="M306 122 L350 184 L320 168 L304 194 L280 166 L262 176 Z" fill="#ffffff"/>
+  <path d="M486 152 L520 198 L498 190 L486 208 L468 188 Z" fill="#ffffff"/>
+  <path d="M0 360 L0 310 L140 254 L246 298 L400 224 L520 296 L640 266 L640 360 Z" fill="#16456d"/>
+  <path d="M0 360 L0 340 L170 300 L340 342 L500 314 L640 340 L640 360 Z" fill="#0b2b47"/>
+  <path d="M0 360 L52 360 L88 300 L124 360 Z" fill="#0b2b47"/>
+  <path d="M548 360 L592 360 L624 310 L640 360 Z" fill="#16456d"/>
+  <path d="M204 360 L228 316 L252 360 Z" fill="#16456d"/>
+</svg>

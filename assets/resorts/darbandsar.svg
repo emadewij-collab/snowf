@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="تصویر شماتیک کوهستان دربندسر">
+  <rect width="640" height="360" fill="#e4f2fb"/>
+  <path d="M420 84 q24 -18 48 0 q26 -14 46 6 l0 20 l-100 0 z" fill="#ffffff" opacity="0.9"/>
+  <path d="M0 360 L0 282 L88 238 L178 274 L262 164 L330 226 L440 102 L540 208 L640 170 L640 360 Z" fill="#8ccbe6"/>
+  <path d="M440 102 L488 164 L460 150 L442 176 L418 148 L402 158 Z" fill="#ffffff"/>
+  <path d="M262 164 L296 208 L274 198 L262 216 L244 196 L230 202 Z" fill="#ffffff"/>
+  <path d="M0 360 L0 314 L130 270 L270 318 L420 238 L540 310 L640 280 L640 360 Z" fill="#16456d"/>
+  <path d="M0 360 L0 342 L160 312 L330 348 L520 324 L640 346 L640 360 Z" fill="#0b2b47"/>
+  <path d="M84 360 L112 308 L140 360 Z" fill="#16456d"/>
+  <path d="M480 360 L516 296 L552 360 Z" fill="#16456d"/>
+  <path d="M572 360 L594 322 L616 360 Z" fill="#0b2b47"/>
+</svg>

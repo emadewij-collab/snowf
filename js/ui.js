@@ -71,11 +71,16 @@ export function fmtDayMonth(dateStr) {
   return dateFormatter('fa-IR', { day: 'numeric', month: 'long', timeZone: APP.timezone }, 'faDayMonth').format(parseDay(dateStr));
 }
 export function fmtFull(dateStr) {
-  return dateFormatter(
+  // Assemble the parts explicitly: Intl's fa-IR pattern puts the year first
+  // ("۱۴۰۵ آذر ۲۵, چهارشنبه"), but the natural Persian order is
+  // weekday, day, month, year.
+  const parts = dateFormatter(
     'fa-IR',
-    { weekday: 'long', day: 'numeric', month: 'long', timeZone: APP.timezone },
+    { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: APP.timezone },
     'faFull'
-  ).format(parseDay(dateStr));
+  ).formatToParts(parseDay(dateStr));
+  const get = (type) => parts.find((p) => p.type === type)?.value ?? '';
+  return [get('weekday'), get('day'), get('month'), get('year')].filter(Boolean).join(' ');
 }
 export function dayLabel(dayIndex, dateStr) {
   if (dayIndex === 0) return 'امروز';

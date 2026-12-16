@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="تصویر شماتیک کوهستان توچال">
+  <rect width="640" height="360" fill="#e8f4fb"/>
+  <circle cx="520" cy="78" r="34" fill="#ffffff" opacity="0.85"/>
+  <path d="M0 360 L0 250 L120 170 L210 230 L330 96 L430 190 L520 138 L640 236 L640 360 Z" fill="#9ed3ea"/>
+  <path d="M330 96 L384 174 L348 160 L330 188 L304 156 L276 166 Z" fill="#ffffff"/>
+  <path d="M0 360 L0 304 L150 226 L260 286 L410 182 L540 270 L640 232 L640 360 Z" fill="#16456d"/>
+  <path d="M0 360 L0 334 L190 280 L356 330 L540 298 L640 322 L640 360 Z" fill="#0b2b47"/>
+  <path d="M150 96 L330 150" stroke="#0b2b47" stroke-width="2" opacity="0.65"/>
+  <rect x="292" y="136" width="28" height="18" rx="4" fill="#0b2b47"/>
+  <path d="M306 136 L306 120" stroke="#0b2b47" stroke-width="2"/>
+  <path d="M60 360 L96 302 L132 360 Z" fill="#16456d"/>
+  <path d="M512 360 L552 296 L592 360 Z" fill="#16456d"/>
+</svg>

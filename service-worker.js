@@ -13,7 +13,7 @@
  *  - Weather API → NEVER intercepted; freshness is handled by the app's own
  *    cache layer, which flags stored data explicitly.
  */
-const VERSION = 'snowf-v3';
+const VERSION = 'snowf-v4';
 const STATIC_CACHE = `${VERSION}-static`;
 const CDN_CACHE = `${VERSION}-cdn`;
 
@@ -25,6 +25,10 @@ const PRECACHE = [
   './css/main.css',
   './css/components.css',
   './data/resorts.json',
+  './assets/resorts/tochal.svg',
+  './assets/resorts/dizin.svg',
+  './assets/resorts/darbandsar.svg',
+  './assets/resorts/shemshak.svg',
   './js/app.js',
   './js/config.js',
   './js/resorts.js',
@@ -37,6 +41,10 @@ const PRECACHE = [
   './js/safety.js',
   './js/recommendation.js',
   './js/comparison.js',
+  './js/resort-analysis.js',
+  './js/decision.js',
+  './js/router.js',
+  './js/views.js',
   './js/charts.js',
   './js/ui.js',
   './icons/icon-192.png',
@@ -63,7 +71,7 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => k.startsWith('snowf-') && k !== STATIC_CACHE && k !== CDN_CACHE).map((k) => caches.delete(k))))
       // Drop the CDN cache too: its entries are versioned URLs, and a stale
-      // Tailwind/Lucide build would break the new markup.
+      // Chart.js build should never shadow the pinned one.
       .then(() => caches.delete(CDN_CACHE))
       .then(() => self.clients.claim())
   );

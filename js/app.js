@@ -1,28 +1,43 @@
 /**
- * SnowF — App shell: boot, state, data loading, events.
- * Pipeline: api → weather → analysis → recommendation → ui.
+ * SnowF — App controller: boot, routing, state, data loading, events.
+ *
+ * Layers:
+ *   Data Layer      → resorts.js (metadata) · api.js · cache.js
+ *   Processing      → weather.js · analysis.js · recommendation.js ·
+ *                     comparison.js · resort-analysis.js · decision.js
+ *   UI Layer        → views.js (HTML strings) + this controller
+ *
+ * The UI never fetches weather or calculates scores directly: every view is
+ * rendered from a pure view model produced by js/decision.js.
  *
  * Data strategy (stale-while-revalidate + progressive paint):
  *  - Opening the site NEVER blocks on the network: whatever is in the local
  *    cache is painted immediately (with its timestamp).
- *  - Each station is rendered as soon as IT arrives — the page fills in
- *    instead of waiting for the slowest of 12 requests.
+ *  - Each chunk is rendered as soon as IT arrives — the page fills in
+ *    instead of waiting for the slowest of the six requests.
  *  - If the cache is older than TTL, a background refresh runs silently and
  *    the UI re-renders when fresher data lands (toast + timestamp update).
  *  - Reopening within TTL makes ZERO API requests.
  */
 
-import { APP, CACHE_TTL_MS, MODEL } from './config.js';
+import { APP, CACHE_TTL_MS, MODEL, VIEW } from './config.js';
 import { loadResorts, resortIds } from './resorts.js';
 import { getForecasts, getRoadForecasts, wxCacheKey, apiErrorMessage } from './api.js';
 import { storeGet, storeSet, cacheGet, cacheClear } from './cache.js';
-import { assessDataQuality, findNowIndex, isNum, inSkiWindow, gridInfo, dayHourRows, coldSnowfall } from './weather.js';
-import { analyzeLocationDay, analyzeResortDay, analyzeRoad } from './analysis.js';
+import { gridInfo } from './weather.js';
+import { analyzeRoad } from './analysis.js';
+import { VERDICTS } from './recommendation.js';
+import { analyzeResortBundle } from './resort-analysis.js';
 import {
-  decide, findBestWindow, bestElevation, explainWhy,
-  confidenceFor, trendFromHourly, hourlySkiScore, VERDICTS, sharedGridCell,
-} from './recommendation.js';
-import { rankResorts, rankDays, snowOpportunity, findBestPick, compareTableRows } from './comparison.js';
+  freshnessFromStations,
+  buildHomeModel,
+  buildResortDetailModel,
+  buildCompareModel,
+  buildForecastModel,
+  presentResortDay,
+} from './decision.js';
+import { parseRoute, routeToHash, navSectionFor } from './router.js';
+import * as Views from './views.js';
 import { renderHourlyChart, ensureChart, destroyHourlyChart } from './charts.js';
 import * as UI from './ui.js';
 
@@ -30,13 +45,12 @@ import * as UI from './ui.js';
 const S = {
   resorts: {},
   order: [],
+  route: { name: 'home' },
   resort: 'dizin',
   day: 0,
-  heroMode: 'today', // today | tomorrow | week
   favorites: [],
-  compareOpen: false,
-  snowOpen: false,
-  wx: {}, // resortId -> [station results {data, updatedAt, stale, grid} | {error}]
+  compareSort: 'default',
+  wx: {}, // resortId -> [station result { data, updatedAt, stale, grid } | { error }]
   road: {}, // resortId -> road result
   memo: new Map(),
   lastFetchAt: 0,
@@ -47,7 +61,6 @@ const S = {
 
 const $ = (id) => document.getElementById(id);
 const memoKey = (r, d) => `${r}|${d}`;
-const WEEK_DAYS = 7;
 
 // ---------------------------------------------------------------- boot
 async function boot() {
@@ -62,31 +75,43 @@ async function boot() {
     return;
   }
 
-  // Prefs + URL.
-  S.heroMode = storeGet('heroMode', 'today');
+  // Prefs.
   S.favorites = storeGet('favorites', []);
   S.resort = storeGet('resort', 'dizin');
-  const url = new URLSearchParams(location.search);
-  if (url.get('resort') && S.resorts[url.get('resort')]) S.resort = url.get('resort');
-  if (url.get('day') !== null) {
-    const d = Number(url.get('day'));
-    if (Number.isInteger(d) && d >= 0 && d < APP.forecastDays) S.day = d;
-  }
+  S.compareSort = storeGet('compareSort', 'default');
+  if (!VIEW.compareSorts.includes(S.compareSort)) S.compareSort = 'default';
   if (!S.resorts[S.resort]) S.resort = S.order[0];
 
-  applyTheme(storeGet('theme', 'theme-snow'));
-  renderControls();
+  // Backwards compatibility for old shared links: ?resort=dizin&day=1
+  const params = new URLSearchParams(location.search);
+  if (!location.hash && params.get('resort') && S.resorts[params.get('resort')]) {
+    S.resort = params.get('resort');
+    const d = Number(params.get('day'));
+    if (Number.isInteger(d) && d >= 0 && d < APP.forecastDays) S.day = d;
+    try {
+      history.replaceState(null, '', `${location.pathname}${routeToHash({ name: 'resort', resortId: S.resort, day: S.day })}`);
+    } catch { /* ignore */ }
+  }
+
+  const parsed = parseRoute(location.hash);
+  S.route = normalizeRoute(parsed);
+  if (S.route.name !== parsed.name) {
+    // Invalid resort id / stale hash → canonical route, no dead URL.
+    try { history.replaceState(null, '', routeToHash(S.route)); } catch { /* ignore */ }
+  }
+  applyRouteState(S.route);
+
   startClock();
   bindEvents();
+  renderAll();
 
   // 1) Paint immediately from cache (no network block).
   const hasAnyCache = S.order.some((id) =>
     S.resorts[id].locations.some((loc) => cacheGet(wxCacheKey(loc.lat, loc.lon)).hit)
   );
   if (!hasAnyCache) setLoading(true);
-  // One multi-location request covers all 12 stations.
   await loadAll(false);
-  if (!hasAnyCache) setLoading(false);
+  setLoading(false);
   S.lastFetchAt = Date.now();
   renderAll();
   loadRoad(S.resort); // non-blocking
@@ -101,17 +126,17 @@ async function boot() {
 }
 
 function setLoading(on) {
-  // The full-page spinner is only for a cold start. On a retry / background
-  // refresh the page already has content, so a spinner in the middle of it
-  // looks like a broken layout (and pushes the detail down).
-  on = on && !S.booted;
-  $('loading').classList.toggle('hidden', !on);
-  $('loading').classList.toggle('flex', on);
+  on = !!on && !S.booted;
+  const el = $('loading');
+  if (!el) return;
+  el.classList.toggle('hidden', !on);
 }
 
 function fatal(msg) {
-  $('global-error').classList.remove('hidden');
-  $('global-error').innerHTML = `<div class="banner banner-bad justify-center">${UI.esc(msg)}</div>`;
+  const el = $('global-error');
+  if (!el) return;
+  el.classList.remove('hidden');
+  el.innerHTML = `<div class="banner banner-bad">${UI.esc(msg)}</div>`;
 }
 
 // ---------------------------------------------------------------- rendering scheduler
@@ -124,7 +149,7 @@ function scheduleRender() {
   // user switches back (measured: 15.5 s instead of 3.5 s).
   setTimeout(() => {
     renderQueued = false;
-    if (!S.booted && !S.order.length) return;
+    if (!S.order.length) return;
     renderAll();
   }, 0);
 }
@@ -135,8 +160,7 @@ function scheduleRender() {
  *
  *  - fresh cache → used, no request
  *  - stale cache → used IMMEDIATELY (flagged), background refresh later
- *  - empty cache → ONE multi-location request for all missing stations
- *    (Open-Meteo answers a comma-separated coordinate list with an array)
+ *  - empty cache → batched multi-location requests for missing stations
  *
  * @param {boolean} force bypass the cache
  */
@@ -145,7 +169,6 @@ async function loadAll(force) {
   S.stalePainted = false;
   let hadStale = false;
 
-  // Cache lookup for every station.
   const points = [];
   const slots = [];
   for (const id of S.order) {
@@ -172,7 +195,7 @@ async function loadAll(force) {
 
   if (!missing.length) return hadStale;
 
-  // All chunks are fetched in parallel; each one paints the moment it lands,
+  // All chunks are fetched in parallel; each chunk paints the moment it lands,
   // so a slow chunk never holds back the resorts that are already in.
   S.pending += 1;
   const subset = missing.map((n) => points[n]);
@@ -180,8 +203,7 @@ async function loadAll(force) {
     const results = await getForecasts(subset, {
       force,
       // The chunk's own entries are handed to us: reading `results` here
-      // would hit the temporal dead zone (the promise has not resolved yet),
-      // which silently killed the progressive repaint.
+      // would hit the temporal dead zone (the promise has not resolved yet).
       onChunk: (idxs, entries) => {
         idxs.forEach((k, n) => {
           const s = slots[missing[k]];
@@ -248,7 +270,7 @@ async function refreshInBackground() {
 
 /**
  * Road / access weather for every resort — ONE request for all road points
- * (Open-Meteo multi-location), then the panel shows the selected resort.
+ * (Open-Meteo multi-location), then the detail view shows the selected road.
  */
 async function loadRoad(resortId) {
   const pairs = S.order
@@ -264,7 +286,7 @@ async function loadRoad(resortId) {
   } catch {
     for (const p of pairs) S.road[p.id] = { error: true };
   }
-  renderRoadPanel();
+  if (S.route?.name === 'resort') renderDetail();
 }
 
 // ---------------------------------------------------------------- analysis access
@@ -282,574 +304,371 @@ function nowHourTehran() {
   }
 }
 
-/** Full memoized analysis bundle for resort × day. */
+/** Memoized processing-layer bundle for resort × day (pure module does the work). */
 function analyze(resortId, day) {
   const key = memoKey(resortId, day);
   if (S.memo.has(key)) return S.memo.get(key);
-
   const resort = S.resorts[resortId];
-  const nowH = nowHourTehran();
-  const fromHour = day === 0 && nowH !== null ? nowH : null;
+  if (!resort) return null;
 
-  const locs = resort.locations.map((loc, i) => {
-    const st = stationData(resortId, i);
-    const dq = st ? assessDataQuality(st.data) : { missingHourly: [], missingDaily: [], level: 'poor', total: 99 };
-    const a = analyzeLocationDay(st ? st.data : null, day, loc, { fromHour });
-    a._dq = dq;
-    a._updatedAt = st ? st.updatedAt : 0;
-    a._stale = st ? !!st.stale : false;
-    if (st && st.grid) a.grid = st.grid;
-    return a;
+  const stations = resort.locations.map((loc, i) => stationData(resortId, i));
+  const bundle = analyzeResortBundle({
+    resortId,
+    resort,
+    stations,
+    day,
+    nowHour: nowHourTehran(),
   });
-
-  const resortA = analyzeResortDay(locs, { resortId, nameFa: resort.nameFa, fullNameFa: resort.fullNameFa, dayIndex: day });
-  const bundle = { resortMeta: resort, locs, resort: resortA, day };
-
-  if (!resortA.failed) {
-    const verdict = decide({
-      ski: resortA.ski,
-      safety: resortA.safety,
-      minSafety: resortA.minSafety,
-      minSafetyZone: resortA.minSafetyZone,
-      depthCm: resortA.depthCm,
-      hardStops: resortA.hardStops,
-      riskBand: resortA.risk?.band,
-    });
-    bundle.verdict = verdict;
-    bundle.verdictsByLoc = locs.map((a) =>
-      a.failed ? null : decide({ ski: a.ski.score, safety: a.safety.score, depthCm: a.depthCm, hardStops: a.safety.hardStops, riskBand: a.risk.band })
-    );
-
-    const elev = bestElevation(locs);
-    bundle.bestElev = elev;
-    const winLoc = (elev.available && locs.find((a) => !a.failed && a.zone === elev.zone)) || locs.find((a) => !a.failed);
-    const depthForHours = winLoc ? winLoc.depthCm : null;
-    bundle.bestWindow = winLoc ? findBestWindow(winLoc._hours, fromHour, depthForHours) : { available: false };
-    bundle.windowLoc = winLoc || null;
-
-    bundle.timeline = winLoc
-      ? winLoc._hours
-          .filter((r) => inSkiWindow(r.hour))
-          .map((r) => ({ hour: r.hour, temp: isNum(r.temp) ? Math.round(r.temp) : null, wind: isNum(r.wind) ? Math.round(r.wind) : null, snowfall: r.snowfall, rain: r.rain, cloud: r.cloud, score: hourlySkiScore(r, depthForHours).score }))
-      : [];
-
-    const tLoc = locs.find((a) => !a.failed && a.zone === 'summit') || winLoc;
-    bundle.trend = tLoc
-      ? trendFromHourly(tLoc._hours.filter((r) => isNum(r.hour)).map((r) => ({ hour: r.hour, score: hourlySkiScore(r, tLoc.depthCm).score })), nowH)
-      : { dir: 'unknown', label: 'روند نامشخص', detail: null };
-
-    const rep = locs.find((a) => !a.failed && a.zone === 'summit') || locs.find((a) => !a.failed);
-    bundle.why = explainWhy({
-      ski: rep ? { factors: rep.ski.factors } : null,
-      safety: rep ? { factors: rep.safety.factors, hardStops: rep.safety.hardStops, capApplied: rep.safety.capApplied } : null,
-      snow: rep ? { label: rep.snow.label, score: rep.snow.score } : null,
-      risk: resortA.risk,
-      flags: resortA.flags,
-      depthCm: resortA.depthCm,
-    });
-    bundle.skiFactors = rep ? rep.ski.factors : [];
-    bundle.safetyFactors = rep ? rep.safety.factors : [];
-
-    const missingVars = Math.min(9, locs.reduce((s, a) => s + (a._dq?.total || 0), 0));
-    const stale = locs.some((a) => a._stale);
-    const lateDay = locs.some((a) => !a.failed && a.lateDay);
-    const contradiction = rep && isNum(rep.probMax) && rep.probMax >= 70 && (rep.fresh24hCm || 0) === 0 && (rep.precipMm || 0) === 0;
-    // Stations that share a model grid cell are not independent readings.
-    const sharedCell = sharedGridCell(locs);
-    bundle.sharedCell = sharedCell;
-    bundle.confidence = confidenceFor({ dayIndex: day, missingVars, stale, contradiction, lateDay, sharedCell });
-    bundle.dataQuality = worstDQ(locs.map((a) => a._dq));
-    bundle.updatedAt = Math.max(...locs.map((a) => a._updatedAt || 0));
-    bundle.stale = stale;
-    bundle.lateDay = lateDay;
-
-    // Technical provenance — rendered inside a collapsed "جزئیات فنی" block.
-    bundle.technical = {
-      source: APP.dataSource,
-      model: MODEL.name,
-      gridKm: MODEL.gridKm,
-      sharedCell,
-      stations: locs.filter((a) => !a.failed).map((a) => ({
-        nameFa: a.nameFa,
-        alt: a.alt,
-        demAlt: a.heightCorrection?.demAlt ?? (isNum(a.grid?.elevation) ? Math.round(a.grid.elevation) : null),
-        delta: a.heightCorrection?.applied ? a.heightCorrection.delta : null,
-      })),
-      minSafety: resortA.minSafety,
-      minSafetyZone: resortA.minSafetyZone,
-      dataQuality: bundle.dataQuality,
-      missingCount: missingVars,
-      confidenceNotes: bundle.confidence?.notes || [],
-      updatedAt: bundle.updatedAt,
-      stale,
-    };
-
-    bundle.snowOpp = buildOpportunity(resortId, day);
-  }
-
   S.memo.set(key, bundle);
   return bundle;
 }
 
-function worstDQ(dqs) {
-  const order = { good: 0, limited: 1, poor: 2 };
-  return dqs.slice().sort((a, b) => (order[b?.level] ?? 2) - (order[a?.level] ?? 2))[0] || { level: 'poor' };
+const getDayBundle = (id, day) => analyze(id, day);
+
+// ---------------------------------------------------------------- routing
+function normalizeRoute(route) {
+  const r = route || { name: 'home' };
+  if (r.name === 'resort') {
+    if (!r.resortId || !S.resorts[r.resortId]) return { name: 'resorts' };
+  }
+  if (r.name === 'forecast' && r.resortId && !S.resorts[r.resortId]) {
+    delete r.resortId;
+  }
+  return r;
 }
 
-function buildOpportunity(resortId, day) {
-  const st = stationData(resortId, 0);
-  if (!st) return { score: 0, label: 'نامشخص', factors: [], capped: false, freshCm: 0, probPct: 0, hasSignal: false };
-  const d = st.data.daily || {};
-  const g = (arr, i) => (Array.isArray(arr) && typeof arr[i] === 'number' ? arr[i] : null);
-  const fresh = g(d.snowfall_sum, day) ?? 0;
-  const prob = g(d.precipitation_probability_max, day) ?? 0;
-  const tmax = g(d.temperature_2m_max, day);
-  const gust = g(d.wind_gusts_10m_max, day) ?? 0;
-  const nextMax = g(d.temperature_2m_max, day + 1);
+function applyRouteState(route) {
+  if (route.name === 'resort') {
+    if (route.resortId && S.resorts[route.resortId]) {
+      S.resort = route.resortId;
+      storeSet('resort', S.resort);
+    }
+    if (Number.isInteger(route.day) && route.day >= 0 && route.day < APP.forecastDays) S.day = route.day;
+    else if (route.day === undefined) S.day = 0;
+  } else if (route.name === 'forecast') {
+    if (route.resortId && S.resorts[route.resortId]) {
+      S.resort = route.resortId;
+      storeSet('resort', S.resort);
+    }
+  } else if (route.name === 'compare') {
+    if (Number.isInteger(route.day) && route.day >= 0 && route.day < APP.forecastDays) S.day = route.day;
+    else if (route.day === undefined) S.day = 0;
+  }
+}
 
-  // Snow that actually falls AS snow: the model reports a daily snowfall
-  // sum that can include sleet, so we only count the hours that are below
-  // freezing. A day with 2 cm of "snow" at +1 °C is rain, not a snow day.
-  const coldSnow = coldSnowfall(dayHourRows(st.data, day));
+function onRouteChange() {
+  const next = normalizeRoute(parseRoute(location.hash));
+  if (next.name === 'resorts' && parseRoute(location.hash).name === 'resort') {
+    try { history.replaceState(null, '', '#/resorts'); } catch { /* ignore */ }
+  }
+  S.route = next;
+  applyRouteState(S.route);
+  renderAll();
+  if (S.route.name === 'resort') loadRoad(S.resort);
+  if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
+}
 
-  return snowOpportunity({
-    freshCm: fresh,
-    coldSnowCm: coldSnow,
-    probPct: prob,
-    tempMaxC: tmax,
-    gustKmh: gust,
-    persistCold: nextMax !== null && nextMax <= 1,
+function navigateTo(route) {
+  const hash = routeToHash(route);
+  if (location.hash === hash) {
+    S.route = normalizeRoute(parseRoute(hash));
+    applyRouteState(S.route);
+    renderAll();
+    return;
+  }
+  location.hash = hash;
+}
+
+function showView(section) {
+  const map = { home: 'view-home', resorts: 'view-resorts', forecast: 'view-forecast', about: 'view-about' };
+  for (const [name, id] of Object.entries(map)) {
+    const el = $(id);
+    if (el) el.classList.toggle('hidden', name !== section);
+  }
+}
+
+function renderNav() {
+  const section = navSectionFor(S.route);
+  document.querySelectorAll('[data-nav]').forEach((a) => {
+    const active = a.dataset.nav === section;
+    a.classList.toggle('is-active', active);
+    if (active) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
   });
 }
 
-// ---------------------------------------------------------------- week candidates
-/** (resort × day, 0..6) candidates with everything a ranking needs. */
-function weekCandidates() {
-  const cands = [];
-  for (const id of S.order) {
-    for (let d = 0; d < WEEK_DAYS; d++) {
-      const b = analyze(id, d);
-      if (b.resort.failed) continue;
-      const rep = b.locs.find((a) => !a.failed && a.zone === 'summit') || b.locs.find((a) => !a.failed);
-      cands.push({
-        resortId: id, nameFa: b.resort.nameFa, dayIndex: d, date: b.resort.date,
-        ski: b.resort.ski, safety: b.resort.safety, minSafety: b.resort.minSafety, minSafetyZone: b.resort.minSafetyZone,
-        snowScore: b.resort.snowScore, fresh: b.resort.fresh24hCm, wind: b.resort.wind, gust: b.resort.gust, visKm: b.resort.visKm,
-        depthCm: b.resort.depthCm, risk: b.resort.risk, hardStops: b.resort.hardStops,
-        windowLabel: b.bestWindow.available ? b.bestWindow.label : null,
-        prob: rep?.probMax ?? null,
-      });
-    }
-  }
-  return cands;
-}
-
-// ---------------------------------------------------------------- rendering
-function renderControls() {
-  $('resort-pills').innerHTML = UI.renderPills(S.resorts, S.order, { active: S.resort, favorites: S.favorites });
-}
-
-function resortDate(resortId, day) {
-  for (let i = 0; i < 3; i++) {
-    const st = stationData(resortId, i);
-    const t = st?.data?.daily?.time?.[day];
-    if (t) return t;
-  }
-  return '';
-}
-
 function renderAll() {
-  syncUrl();
+  if (!S.order.length) return;
+  renderNav();
+  renderRoute();
+  renderHeaderStatus();
   renderStaleBanner();
-  renderHero();
-  renderControls();
-  renderForecast();
-  renderDetail();
-  renderAnalysis();
-  if (S.compareOpen) renderComparePanel();
-  if (S.snowOpen) renderSnowPanel();
   renderFooterMeta();
   UI.refreshIcons();
 }
 
+function renderRoute() {
+  const r = S.route || { name: 'home' };
+  const section = navSectionFor(r);
+  showView(section);
+
+  if (section === 'resorts') {
+    const list = $('resorts-list');
+    const cmp = $('compare-panel');
+    const det = $('resort-detail');
+    if (list) list.classList.toggle('hidden', r.name !== 'resorts');
+    if (cmp) cmp.classList.toggle('hidden', r.name !== 'compare');
+    if (det) det.classList.toggle('hidden', r.name !== 'resort');
+    if (r.name === 'resorts') renderResortsList();
+    else if (r.name === 'compare') renderCompare();
+    else if (r.name === 'resort') renderDetail();
+  } else if (r.name === 'home') {
+    renderHome();
+  } else if (r.name === 'forecast') {
+    renderForecast();
+  }
+}
+
+function skeletonCard() {
+  return `<div class="card loading-card"><div class="skeleton-line wide"></div><div class="skeleton-line"></div></div>`;
+}
+
+function renderHome() {
+  const elBest = $('home-best-pick');
+  const elResorts = $('home-resorts');
+  const elForecast = $('home-forecast');
+  if (!elBest || !elResorts || !elForecast) return;
+
+  const model = buildHomeModel({
+    resorts: S.resorts,
+    order: S.order,
+    getDayBundle,
+    selectedResort: S.resort,
+  });
+
+  if (model.allUnknown && S.pending > 0) {
+    elBest.innerHTML = skeletonCard();
+    elResorts.innerHTML = `<div class="resort-grid">${S.order.map(() => skeletonCard()).join('')}</div>`;
+    elForecast.innerHTML = '';
+    return;
+  }
+
+  elBest.innerHTML = Views.renderBestPickCard(model);
+  elResorts.innerHTML = Views.renderResortCardsSection(model.cards, {
+    favorites: S.favorites,
+    title: 'وضعیت امروز پیست‌ها',
+    subtitle: 'کیفیت اسکی، ایمنی، برف تازه و باد هر پیست در یک نگاه',
+    compareHref: '#/compare',
+    compareLabel: 'مقایسه پیست‌ها',
+  });
+  elForecast.innerHTML = Views.renderHomeForecast(model);
+}
+
+function renderResortsList() {
+  const el = $('resorts-list');
+  if (!el) return;
+  const model = buildHomeModel({
+    resorts: S.resorts,
+    order: S.order,
+    getDayBundle,
+    selectedResort: S.resort,
+  });
+  el.innerHTML = `<div class="page-intro">
+      <h1>پیست‌ها</h1>
+      <p>وضعیت امروز چهار پیست؛ برای دیدن جزئیات هر پیست را انتخاب کن.</p>
+    </div>
+    ${Views.renderResortCardsSection(model.cards, {
+      favorites: S.favorites,
+      title: 'وضعیت امروز پیست‌ها',
+      subtitle: 'چهار پیست اصلی اطراف تهران و البرز',
+      compareHref: '#/compare',
+      compareLabel: 'مقایسه پیست‌ها',
+    })}`;
+}
+
+function renderCompare() {
+  const el = $('compare-panel');
+  if (!el) return;
+  const model = buildCompareModel({
+    resorts: S.resorts,
+    order: S.order,
+    getDayBundle,
+    day: S.day,
+    sort: S.compareSort,
+  });
+  el.innerHTML = Views.renderCompareView(model);
+}
+
+function renderDetail() {
+  const el = $('resort-detail');
+  if (!el) return;
+  const resort = S.resorts[S.resort];
+  if (!resort) return;
+  const model = buildResortDetailModel({
+    resort,
+    getDayBundle,
+    dayIndex: S.day,
+  });
+  if (model.failed && S.pending > 0) {
+    el.innerHTML = Views.renderDetailLoading(resort.nameFa || '');
+    return;
+  }
+  const rr = S.road[S.resort];
+  let road = null;
+  if (rr && !rr.error) {
+    try { road = analyzeRoad(rr.data, 6, new Date()); } catch { road = null; }
+  }
+  el.innerHTML = Views.renderResortDetailView(model, {
+    road,
+    roadName: resort.road?.nameFa || '',
+    favorites: S.favorites,
+  });
+}
+
+function renderForecast() {
+  const el = $('forecast');
+  const week = $('forecast-week');
+  const snow = $('snow-panel');
+  if (!el) return;
+  const model = buildForecastModel({
+    resorts: S.resorts,
+    order: S.order,
+    getDayBundle,
+    selectedResort: S.resort,
+    weekDays: VIEW.weekDays,
+    snowHorizonDays: APP.forecastDays,
+  });
+  el.innerHTML = Views.renderForecastResortSection(model, { resorts: S.resorts, order: S.order });
+  if (week) week.innerHTML = Views.renderWeekOverview(model.weekRows);
+  if (snow) {
+    snow.innerHTML = Views.renderSnowOutlook(model.snowDays, {
+      resortName: model.selectedResortName,
+      horizonDays: APP.forecastDays,
+    });
+  }
+}
+
+function renderHeaderStatus() {
+  const el = $('last-update');
+  if (!el) return;
+  const fresh = freshnessFromStations(S.wx, S.order);
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  el.innerHTML = Views.renderLastUpdate({ ...fresh, offline }, { offline });
+}
+
 function renderStaleBanner() {
   const el = $('stale-banner');
-  const anyStale = S.order.some((id) => (S.wx[id] || []).some((r) => r && !r.error && r.stale));
-  const anyError = S.order.some((id) => (S.wx[id] || []).some((r) => r && r.error));
+  if (!el) return;
+  const fresh = freshnessFromStations(S.wx, S.order);
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  let latest = 0;
-  for (const id of S.order) for (const r of S.wx[id] || []) if (r && !r.error && r.updatedAt > latest) latest = r.updatedAt;
-  if (offline || anyStale) {
+  if (offline || fresh.stale) {
     el.classList.remove('hidden');
-    const t = latest ? UI.fmtTime(latest) : '—';
+    const t = fresh.latestAt ? UI.fmtTime(fresh.latestAt) : '—';
     el.innerHTML = `<div class="banner banner-warn">⚠️ ${offline ? 'آفلاین — ' : ''}داده‌های ذخیره‌شده نمایش داده می‌شوند (آخرین دریافت: ${t})${offline ? '' : ' — به‌روزرسانی در پس‌زمینه…'}. پیش‌بینی تازه فقط با اینترنت ممکن است.</div>`;
-  } else if (anyError) {
+  } else if (fresh.anyError) {
     el.classList.remove('hidden');
-    el.innerHTML = `<div class="banner banner-warn">⚠️ ${UI.esc(apiErrorMessage())} بخش‌های دارای داده نمایش داده می‌شوند. <button class="underline font-black" data-action="retry">تلاش مجدد</button></div>`;
+    el.innerHTML = `<div class="banner banner-warn">⚠️ ${UI.esc(apiErrorMessage())} بخش‌های دارای داده نمایش داده می‌شوند. <button type="button" class="link-btn" data-action="retry">تلاش مجدد</button></div>`;
   } else {
     el.classList.add('hidden');
     el.innerHTML = '';
   }
 }
 
-function heroSkeleton() {
-  return `<div class="skeleton h-28 mb-3"></div><div class="skeleton h-12 mb-2"></div><div class="skeleton h-12"></div>`;
-}
-
-function renderHero() {
-  const mode = S.heroMode;
-  if (mode === 'week') {
-    // Best resort per day of the coming week + single best (resort, day).
-    const perDay = [];
-    for (let d = 0; d < WEEK_DAYS; d++) {
-      const ranked = rankResorts(
-        S.order.map((id) => {
-          const b = analyze(id, d);
-          if (b.resort.failed) return null;
-          return { ...b.resort, verdict: b.verdict, windowLabel: b.bestWindow.available ? b.bestWindow.label : null };
-        }).filter(Boolean)
-      );
-      if (!ranked.length) continue;
-      const best = ranked[0];
-      perDay.push({
-        dayIndex: d,
-        label: UI.dayLabel(d, best.date),
-        dateShort: best.date ? UI.fmtDayMonth(best.date) : '',
-        resortId: best.resortId,
-        nameFa: best.nameFa,
-        verdict: best.verdict.verdict,
-        ski: best.ski,
-        safety: best.safety,
-        blend: best.blend,
-        windowLabel: best.windowLabel,
-      });
-    }
-    if (!perDay.length && S.pending > 0) {
-      $('hero-body').innerHTML = heroSkeleton();
-      return;
-    }
-    const weekBest = findBestPick(weekCandidates());
-    const allAvoid = perDay.length > 0 && perDay.every((r) => r.verdict === 'avoid');
-    $('hero-body').innerHTML = UI.renderHero({
-      mode, weekRows: perDay, weekBest: weekBest && weekBest.verdict.verdict !== 'avoid' ? weekBest : null, allAvoid,
-    });
-    return;
-  }
-  const day = mode === 'tomorrow' ? 1 : 0;
-  const ranked = rankResorts(
-    S.order.map((id) => {
-      const b = analyze(id, day);
-      if (b.resort.failed) return null;
-      return { ...b.resort, verdict: b.verdict, windowLabel: b.bestWindow.available ? b.bestWindow.label : null };
-    }).filter(Boolean)
-  );
-  if (!ranked.length && S.pending > 0) {
-    $('hero-body').innerHTML = heroSkeleton();
-    return;
-  }
-  const dateStr = ranked.length ? resortDate(ranked[0].resortId, day) : resortDate(S.order[0], day);
-  const stale = ranked.some((r) => (S.wx[r.resortId] || []).some((x) => x && x.stale));
-  $('hero-body').innerHTML = UI.renderHero({
-    mode,
-    ranked,
-    dateLabel: day === 0 ? `امروز${dateStr ? ` (${UI.fmtDayMonth(dateStr)})` : ''}` : `فردا${dateStr ? ` (${UI.fmtDayMonth(dateStr)})` : ''}`,
-    stale,
-  });
-}
-
-function renderDetail() {
-  const b = analyze(S.resort, S.day);
-  // A chunk may still be in flight. Show a skeleton instead of a scary
-  // "data not received" card (which then flips to real data a second later).
-  if (b.resort.failed && S.pending > 0) {
-    $('resort-detail').innerHTML = UI.renderDetailLoading(S.resorts[S.resort]?.nameFa || '');
-    return;
-  }
-  const dateStr = b.resort.date || resortDate(S.resort, S.day);
-  $('resort-detail').innerHTML = UI.renderResortDetail({
-    resort: b.resort,
-    analysis: b.resort,
-    verdict: b.verdict,
-    verdictsByLoc: b.verdictsByLoc,
-    bestWindow: b.bestWindow,
-    bestElev: b.bestElev,
-    why: b.why,
-    confidence: b.confidence,
-    trend: b.trend,
-    snowOpp: b.snowOpp,
-    timeline: b.timeline,
-    stale: b.stale,
-    updatedAt: b.updatedAt,
-    staleNote: 'به‌روزرسانی نشده',
-    lateDay: b.lateDay,
-    technical: b.technical,
-    technicalLabel: dateStr ? UI.fmtDayMonth(dateStr) : '',
-    dateLabel: `${UI.dayLabel(S.day, dateStr)}${dateStr ? ` • ${UI.fmtFull(dateStr)}` : ''}`,
-    dataQuality: b.dataQuality,
-    risk: b.resort.risk,
-    minSafety: b.resort.minSafety,
-    minSafetyZone: b.resort.minSafetyZone,
-    skiFactors: b.skiFactors,
-    safetyFactors: b.safetyFactors,
-  });
-}
-
-function renderForecast() {
-  const days = [];
-  const rankable = [];
-  for (let d = 0; d < APP.forecastDays; d++) {
-    const b = analyze(S.resort, d);
-    if (b.resort.failed) continue;
-    const rep = b.locs.find((a) => !a.failed && a.zone === 'summit') || b.locs.find((a) => !a.failed);
-    days.push({
-      dayIndex: d,
-      label: UI.dayLabel(d, b.resort.date),
-      dateShort: b.resort.date ? UI.fmtDayMonth(b.resort.date) : '',
-      verdict: b.verdict.verdict,
-      ski: b.resort.ski,
-      safety: b.resort.safety,
-      fresh: Math.round(b.resort.fresh24hCm || 0),
-      tmin: rep?.tempMin ?? null,
-      tmax: rep?.tempMax ?? null,
-      opp: b.snowOpp?.score ?? null,
-      isBest: false,
-    });
-    rankable.push({
-      dayIndex: d,
-      ski: b.resort.ski,
-      safety: b.resort.safety,
-      minSafety: b.resort.minSafety,
-      minSafetyZone: b.resort.minSafetyZone,
-      depthCm: b.resort.depthCm,
-      risk: b.resort.risk,
-      hardStops: b.resort.hardStops,
-    });
-  }
-  const top = rankDays(rankable, 1)[0];
-  // Never star a day the engine itself rates "avoid" — the marker would
-  // contradict the red card.
-  if (top && top.verdict.verdict !== 'avoid') {
-    const f = days.find((d) => d.dayIndex === top.dayIndex);
-    if (f) f.isBest = true;
-  }
-  if (!days.length) {
-    $('forecast').classList.add('hidden');
-    return;
-  }
-  $('forecast').classList.remove('hidden');
-  $('forecast-resort').textContent = `— ${S.resorts[S.resort].nameFa}`;
-  $('forecast-strip').innerHTML = UI.renderForecastStrip(days, S.day);
-}
-
-function renderAnalysis() {
-  const el = $('analysis');
-  const days = [];
-  const rankable = [];
-  for (let d = 0; d < WEEK_DAYS; d++) {
-    const b = analyze(S.resort, d);
-    if (b.resort.failed) continue;
-    days.push({
-      dayIndex: d,
-      label: UI.dayLabel(d, b.resort.date),
-      dateShort: b.resort.date ? UI.fmtDayMonth(b.resort.date) : '',
-      verdict: b.verdict.verdict,
-      ski: b.resort.ski,
-      safety: b.resort.safety,
-      fresh: Math.round(b.resort.fresh24hCm || 0),
-      windowLabel: b.bestWindow.available ? b.bestWindow.label : null,
-    });
-    rankable.push({
-      dayIndex: d,
-      ski: b.resort.ski,
-      safety: b.resort.safety,
-      minSafety: b.resort.minSafety,
-      minSafetyZone: b.resort.minSafetyZone,
-      depthCm: b.resort.depthCm,
-      risk: b.resort.risk,
-      hardStops: b.resort.hardStops,
-    });
-  }
-  if (!days.length) {
-    el.classList.add('hidden');
-    el.innerHTML = '';
-    return;
-  }
-  const top = rankDays(rankable, 1)[0];
-  // Never crown a day with ⭐ when it is not actually a GO — honesty rule.
-  if (top && top.verdict.verdict !== 'avoid') {
-    const f = days.find((d) => d.dayIndex === top.dayIndex);
-    if (f) f.isBest = true;
-  }
-  el.classList.remove('hidden');
-  el.innerHTML = UI.renderAnalysisWeek({ resortName: S.resorts[S.resort].nameFa, days });
-}
-
-function renderComparePanel() {
-  const el = $('compare-panel');
-  const ranked = rankResorts(
-    S.order.map((id) => {
-      const b = analyze(id, S.day);
-      if (b.resort.failed) return null;
-      return { ...b.resort, verdict: b.verdict };
-    }).filter(Boolean)
-  );
-  const dateStr = resortDate(S.resort, S.day);
-  el.innerHTML = UI.renderCompare(compareTableRows(ranked), {
-    dateLabel: `${UI.dayLabel(S.day, dateStr)}${dateStr ? ` • ${UI.fmtFull(dateStr)}` : ''}`,
-  });
-  el.classList.remove('hidden');
-  UI.refreshIcons();
-}
-
-function renderSnowPanel() {
-  const el = $('snow-panel');
-  const days = [];
-  for (let d = 0; d < APP.forecastDays; d++) {
-    const b = analyze(S.resort, d);
-    if (b.resort.failed) continue;
-    const opp = b.snowOpp || {};
-    days.push({
-      dayIndex: d,
-      label: UI.dayLabel(d, b.resort.date),
-      dateShort: b.resort.date ? UI.fmtDayMonth(b.resort.date) : '',
-      verdict: b.verdict.verdict,
-      ski: b.resort.ski,
-      safety: b.resort.safety,
-      fresh: Math.round((opp.coldSnowCm ?? 0) * 10) / 10,
-      prob: Math.round(opp.probPct ?? 0),
-      hasSignal: !!opp.hasSignal,
-      depthCm: b.resort.depthCm,
-      risk: b.resort.risk,
-      hardStops: b.resort.hardStops,
-      opp: opp.score ?? 0,
-    });
-  }
-  const icon = { go: '🟢', caution: '🟡', avoid: '🔴' };
-  // Only days with a real snow signal may be advertised as "snow days".
-  const candidates = days.filter((d) => d.hasSignal);
-  const medals = ['🥇', '🥈', '🥉'];
-  const top = candidates
-    .filter((d) => d.fresh >= 0.5 || d.opp >= 24)
-    // This panel answers "when will it snow?", so the biggest snowfall
-    // comes first; the opportunity score breaks ties.
-    .sort((a, b) => b.fresh - a.fresh || b.opp - a.opp || a.dayIndex - b.dayIndex)
-    .slice(0, 3)
-    .map((d, i) => ({ ...d, verdictIcon: icon[d.verdict] || '', medal: medals[i] }));
-  el.innerHTML = UI.renderSnowPanel({ resortName: S.resorts[S.resort].nameFa, days: top });
-  el.classList.remove('hidden');
-  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  UI.refreshIcons();
-}
-
-function renderRoadPanel() {
-  const el = $('road-panel');
-  const r = S.road[S.resort];
-  if (!r || r.error) {
-    el.classList.add('hidden');
-    el.innerHTML = '';
-    return;
-  }
-  const road = analyzeRoad(r.data, 6);
-  el.innerHTML = UI.renderRoad(road, S.resorts[S.resort]?.road?.nameFa || '');
-  el.classList.remove('hidden');
-  UI.refreshIcons();
-}
-
 function renderFooterMeta() {
-  $('footer-meta').textContent = `افق: ${APP.forecastDays} روز • منبع: ${APP.dataSource} (${MODEL.name}) • کش محلی: ${Math.round(CACHE_TTL_MS / 60000)} دقیقه`;
+  const el = $('footer-meta');
+  if (el) {
+    el.textContent = `افق: ${UI.faNum(APP.forecastDays)} روز • منبع: ${APP.dataSource} (${MODEL.name}) • کش محلی: ${UI.faNum(Math.round(CACHE_TTL_MS / 60000))} دقیقه`;
+  }
   const v = $('app-version');
-  if (v) v.textContent = `SnowF v${APP.version}`;
+  if (v) v.textContent = `برف‌کو نسخه ${UI.faNum(APP.version)}`;
 }
 
 // ---------------------------------------------------------------- actions
-function syncUrl() {
-  try {
-    const p = new URLSearchParams({ resort: S.resort, day: String(S.day) });
-    history.replaceState(null, '', `${location.pathname}?${p.toString()}`);
-  } catch { /* ignore */ }
-}
-
 function bindEvents() {
   document.addEventListener('click', onClick);
+  const skip = document.querySelector('.skip-link');
+  if (skip) {
+    skip.addEventListener('click', (e) => {
+      e.preventDefault();
+      const main = $('main');
+      if (!main) return;
+      if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+      main.focus({ preventScroll: false });
+    });
+  }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeModal();
   });
-  $('hourly-modal').addEventListener('click', (e) => {
-    if (e.target.id === 'hourly-modal') closeModal();
-  });
-  $('btn-close-modal').addEventListener('click', closeModal);
-  $('btn-compare').addEventListener('click', () => {
-    S.compareOpen = !S.compareOpen;
-    if (S.compareOpen) {
-      renderComparePanel();
-      $('compare-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    } else {
-      $('compare-panel').classList.add('hidden');
-    }
-  });
-  $('btn-snow').addEventListener('click', () => {
-    S.snowOpen = !S.snowOpen;
-    if (S.snowOpen) renderSnowPanel();
-    else $('snow-panel').classList.add('hidden');
-  });
-  $('btn-share').addEventListener('click', shareCurrent);
-  document.querySelectorAll('.theme-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      applyTheme(btn.dataset.theme);
-      storeSet('theme', btn.dataset.theme);
+  const modal = $('hourly-modal');
+  if (modal) {
+    modal.addEventListener('click', (e) => {
+      if (e.target.id === 'hourly-modal') closeModal();
     });
-  });
-  window.addEventListener('online', () => refreshInBackground());
-  window.addEventListener('offline', () => renderStaleBanner());
+  }
+  const close = $('btn-close-modal');
+  if (close) close.addEventListener('click', closeModal);
+  window.addEventListener('hashchange', onRouteChange);
+  window.addEventListener('online', () => renderAll());
+  window.addEventListener('offline', () => renderAll());
 }
 
 function onClick(e) {
   const t = e.target.closest('[data-action]');
   if (!t) return;
   const action = t.dataset.action;
-  if (action === 'select-resort') selectResort(t.dataset.resort);
-  else if (action === 'goto-resort') {
-    selectResort(t.dataset.resort);
-    $('resort-detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  } else if (action === 'goto-resort-day') {
-    S.day = Number(t.dataset.day) || 0;
-    selectResort(t.dataset.resort);
-    $('resort-detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  } else if (action === 'goto-pick') {
-    S.day = Number(t.dataset.day) || 0;
-    selectResort(t.dataset.resort);
-    $('resort-detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  } else if (action === 'select-day') selectDay(Number(t.dataset.day));
-  else if (action === 'toggle-fav') toggleFav(t.dataset.resort);
-  else if (action === 'open-chart') openChart(Number(t.dataset.loc));
-  else if (action === 'close-compare') {
-    S.compareOpen = false;
-    $('compare-panel').classList.add('hidden');
-  } else if (action === 'retry') retryLoad();
-  else if (action === 'share-resort') shareCurrent();
-  else if (action === 'hero-mode') {
-    S.heroMode = t.dataset.mode;
-    storeSet('heroMode', S.heroMode);
-    renderHero();
-  }
-}
-
-function selectResort(id) {
-  if (!S.resorts[id]) return;
-  if (id !== S.resort) {
+  if (action === 'select-resort') {
+    const id = t.dataset.resort;
+    if (!S.resorts[id]) return;
     S.resort = id;
-    S.day = 0;
     storeSet('resort', id);
+    renderForecast();
+    if (S.route?.name === 'forecast') {
+      try { history.replaceState(null, '', routeToHash({ name: 'forecast', resortId: id })); } catch { /* ignore */ }
+    }
+  } else if (action === 'goto-resort') {
+    const id = t.dataset.resort;
+    if (!S.resorts[id]) return;
+    S.resort = id;
+    storeSet('resort', id);
+    navigateTo({ name: 'resort', resortId: id });
+  } else if (action === 'goto-resort-day' || action === 'goto-pick') {
+    const id = t.dataset.resort;
+    const day = Number(t.dataset.day);
+    if (!S.resorts[id]) return;
+    S.resort = id;
+    storeSet('resort', id);
+    if (Number.isInteger(day) && day >= 0 && day < APP.forecastDays) S.day = day;
+    navigateTo({ name: 'resort', resortId: id, day: S.day });
+  } else if (action === 'select-day') {
+    selectDay(Number(t.dataset.day));
+  } else if (action === 'toggle-fav') {
+    toggleFav(t.dataset.resort);
+  } else if (action === 'sort-compare') {
+    const sort = t.dataset.sort;
+    if (!VIEW.compareSorts.includes(sort)) return;
+    S.compareSort = sort;
+    storeSet('compareSort', sort);
+    renderCompare();
+  } else if (action === 'open-chart') {
+    openChart(Number(t.dataset.loc));
+  } else if (action === 'retry') {
+    retryLoad();
+  } else if (action === 'share-resort') {
+    shareCurrent();
   }
-  renderAll();
-  loadRoad(id);
 }
 
 function selectDay(d) {
   if (!Number.isInteger(d) || d < 0 || d >= APP.forecastDays) return;
   S.day = d;
+  if (S.route?.name === 'resort') {
+    const hash = routeToHash({ name: 'resort', resortId: S.resort, day: d });
+    try { history.replaceState(null, '', hash); } catch { /* ignore */ }
+    S.route = normalizeRoute(parseRoute(hash));
+  }
   renderAll();
-  $('resort-detail').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const el = $('resort-detail');
+  if (el && S.route?.name === 'resort') el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function toggleFav(id) {
@@ -858,15 +677,15 @@ function toggleFav(id) {
   if (i >= 0) S.favorites.splice(i, 1);
   else S.favorites.push(id);
   storeSet('favorites', S.favorites);
-  renderControls();
-  UI.refreshIcons();
+  renderAll();
   UI.toast(i >= 0 ? 'از علاقه‌مندی‌ها حذف شد' : '⭐ به علاقه‌مندی‌ها اضافه شد');
 }
 
 /** Retry: drop the cached payloads entirely (they may be corrupt) and refetch. */
 async function retryLoad() {
   setLoading(true);
-  $('global-error').classList.add('hidden');
+  const ge = $('global-error');
+  if (ge) ge.classList.add('hidden');
   cacheClear();
   await loadAll(true);
   setLoading(false);
@@ -875,8 +694,9 @@ async function retryLoad() {
 }
 
 async function openChart(locIdx) {
+  if (!S.resorts[S.resort]) return;
   const b = analyze(S.resort, S.day);
-  const a = b.locs[locIdx];
+  const a = b?.locs?.[locIdx];
   if (!a || a.failed) {
     UI.toast('داده ساعتی موجود نیست');
     return;
@@ -889,11 +709,13 @@ async function openChart(locIdx) {
     return;
   }
   const dateStr = b.resort.date;
-  $('modal-title').textContent = `نمودار ساعتی — ${a.nameFa}${dateStr ? ` (${UI.fmtDayMonth(dateStr)})` : ''}`;
+  const title = $('modal-title');
+  if (title) title.textContent = `نمودار ساعتی — ${a.nameFa}${dateStr ? ` (${UI.fmtDayMonth(dateStr)})` : ''}`;
+  const modal = $('hourly-modal');
+  if (!modal) return;
   // Show the dialog FIRST: Chart.js measures its parent, and a display:none
   // parent measures 0×0, which leaves the canvas blank.
-  $('hourly-modal').classList.remove('hidden');
-  $('hourly-modal').classList.add('flex');
+  modal.classList.remove('hidden');
   const canvas = $('hourly-chart');
   const ok = renderHourlyChart(canvas, a._hours, a.depthCm);
   if (!ok) {
@@ -901,24 +723,24 @@ async function openChart(locIdx) {
     UI.toast('خطا در رسم نمودار');
     return;
   }
-  // Move focus into the dialog so keyboard users are not left behind.
   const close = $('btn-close-modal');
   if (close) close.focus();
 }
 
 function closeModal() {
-  $('hourly-modal').classList.add('hidden');
-  $('hourly-modal').classList.remove('flex');
+  const modal = $('hourly-modal');
+  if (modal) modal.classList.add('hidden');
   destroyHourlyChart();
 }
 
 async function shareCurrent() {
+  if (!S.resorts[S.resort]) return;
   const b = analyze(S.resort, S.day);
-  const dateStr = b.resort.date || '';
-  const v = b.verdict || { label: '' };
-  const text = b.resort.failed
+  const dateStr = b?.resort?.date || '';
+  const card = presentResortDay(S.resorts[S.resort], b, { dayIndex: S.day });
+  const text = card.failed
     ? '❄️ برف‌کو — وضعیت پیست‌ها'
-    : `❄️ ${b.resort.nameFa} — ${UI.dayLabel(S.day, dateStr)}${dateStr ? ` ${UI.fmtDayMonth(dateStr)}` : ''}\n🎿 کیفیت ${UI.faNum(b.resort.ski)} • 🛡 ایمنی ${UI.faNum(b.resort.safety)}\n${v.icon || ''} ${v.label || ''}${b.bestWindow?.available ? `\n⏰ ${UI.faNum(b.bestWindow.label)}` : ''}\n— از طریق برف‌کو`;
+    : `❄️ ${card.nameFa} — ${UI.dayLabel(S.day, dateStr)}${dateStr ? ` ${UI.fmtDayMonth(dateStr)}` : ''}\n${card.status.label}\n🎿 کیفیت اسکی ${UI.faNum(card.ski)} • 🛡 ایمنی ${UI.faNum(card.safety)}${b?.bestWindow?.available ? `\n⏰ ${UI.fmtWindow(b.bestWindow.label)}` : ''}\n— از طریق برف‌کو`;
   const url = location.href;
   try {
     if (navigator.share) {
@@ -938,11 +760,6 @@ async function shareCurrent() {
 }
 
 // ---------------------------------------------------------------- chrome
-function applyTheme(theme) {
-  document.body.classList.remove('theme-snow', 'theme-sun', 'theme-night', 'theme-aurora');
-  document.body.classList.add(theme);
-}
-
 function startClock() {
   const dateEl = $('live-date');
   const timeEl = $('live-time');
@@ -958,7 +775,7 @@ function startClock() {
   setInterval(tick, 1000);
 }
 
-/** Age (ms) of the OLDEST station dataset currently held. */
+/** Age (ms) of the freshest station dataset currently held. */
 function oldestDataAge() {
   let latest = 0;
   for (const id of S.order) {
@@ -970,8 +787,6 @@ function oldestDataAge() {
 function setupAutoRefresh() {
   // While the tab is open: quietly refresh when data is older than TTL.
   // Checked every 60s; costs nothing while data is fresh (no requests).
-  // This also retries the one-shot background revalidation if it was
-  // skipped (tab hidden / timer throttled) right after a stale paint.
   setInterval(async () => {
     if (document.hidden) return;
     if (oldestDataAge() < CACHE_TTL_MS) return;

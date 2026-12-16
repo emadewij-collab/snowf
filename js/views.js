@@ -1,0 +1,585 @@
+/**
+ * SnowF — UI Layer: HTML string builders for the redesigned views.
+ *
+ * Pure presentation over the view models produced by js/decision.js:
+ *   • no network, no scoring, no weather calculations here;
+ *   • all user-facing text is Persian (RTL) and numbers use Persian digits;
+ *   • missing / null values render as "—", never as a made-up 0.
+ */
+
+import { APP, RISK, VIEW } from './config.js';
+import {
+  esc, faNum, faText, fmtWindow, fmtDayMonth, fmtFull, dayLabel, fmtTime,
+} from './ui.js';
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const DASH = '—';
+
+// ---------------------------------------------------------------- primitives
+const fmtTemp = (v) =>
+  isNum(v) ? `<span class="dir-ltr tnum">${faNum(Math.round(v))}°</span>` : DASH;
+const fmtTempShort = (v, arrow = '') =>
+  isNum(v) ? `<span class="dir-ltr tnum">${arrow}${faNum(Math.round(v))}°</span>` : DASH;
+const fmtWind = (v) => (isNum(v) ? `${faNum(Math.round(v))} <span class="unit">km/h</span>` : DASH);
+const fmtCm = (v) => (isNum(v) ? `${faNum(Math.round(v * 10) / 10)} <span class="unit">cm</span>` : DASH);
+const fmtKm = (v) => (isNum(v) ? `${faNum(Math.round(v * 10) / 10)} <span class="unit">km</span>` : DASH);
+const fmtPct = (v) => (isNum(v) ? `${faNum(Math.round(v))}٪` : DASH);
+
+function bar(score, cls = '') {
+  const pct = isNum(score) ? Math.max(0, Math.min(100, score)) : 0;
+  return `<div class="bar ${cls}" aria-hidden="true"><span style="width:${pct}%"></span></div>`;
+}
+
+function statusBadge(status, { compact = false } = {}) {
+  const id = status?.id || 'unknown';
+  return `<span class="status-badge status-${esc(id)}${compact ? ' compact' : ''}">${esc(status?.label || 'اطلاعات کافی موجود نیست')}</span>`;
+}
+
+function statusLine(status, { small = false } = {}) {
+  return `<div class="status-line${small ? ' small' : ''}">${statusBadge(status, { compact: small })}<p>${esc(status?.explanation || '')}</p></div>`;
+}
+
+function resortHref(id) {
+  return `#/resorts/${encodeURIComponent(id)}`;
+}
+
+function favoriteButton(id, nameFa, favorites = []) {
+  const fav = (favorites || []).includes(id);
+  return `<button type="button" class="icon-btn fav-btn${fav ? ' is-fav' : ''}" data-action="toggle-fav" data-resort="${esc(id)}" aria-pressed="${fav}" aria-label="${fav ? 'حذف از علاقه‌مندی' : 'افزودن به علاقه‌مندی'} ${esc(nameFa)}" title="${fav ? 'حذف از علاقه‌مندی' : 'علاقه‌مندی'}">${fav ? '★' : '☆'}</button>`;
+}
+
+function metricBox(label, valueHtml, { cls = '', note = '' } = {}) {
+  return `<div class="metric ${cls}">
+    <div class="metric-label">${esc(label)}${note ? `<span class="prov-inline">${esc(note)}</span>` : ''}</div>
+    <div class="metric-value tnum">${valueHtml}</div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- chrome
+export function renderLastUpdate(freshness = {}, { offline = false } = {}) {
+  const f = freshness || {};
+  if (!f.hasData) {
+    return `<span class="live-dot neutral"></span><span>داده‌ای دریافت نشده</span>`;
+  }
+  const time = f.latestAt ? fmtTime(f.latestAt) : DASH;
+  const isOffline = offline || !!f.offline;
+  if (isOffline) {
+    return `<span class="live-dot warn"></span><span>آفلاین — داده‌های ذخیره‌شده (آخرین دریافت ${esc(time)})</span>`;
+  }
+  if (f.stale) {
+    return `<span class="live-dot warn"></span><span>داده‌های ذخیره‌شده — آخرین دریافت ${esc(time)}</span>`;
+  }
+  const extra = f.anyError ? ' • برخی داده‌ها دریافت نشد' : '';
+  return `<span class="live-dot ok"></span><span>آخرین به‌روزرسانی ${esc(time)}${extra}</span>`;
+}
+
+// ---------------------------------------------------------------- home: best pick
+export function renderBestPickCard(model = {}) {
+  const { bestPick, allAvoid, allUnknown, noPickStatus } = model;
+
+  if (!bestPick && (allUnknown || !allAvoid)) {
+    const st = noPickStatus || { id: 'unknown', label: 'اطلاعات کافی موجود نیست', explanation: 'داده‌ای برای این پیست در دسترس نیست؛ امتیازی اعلام نمی‌کنیم.' };
+    return `<article class="card best-pick best-empty" data-state="unknown">
+      <div class="eyebrow">بهترین انتخاب امروز</div>
+      <h2>داده‌ای برای تصمیم‌گیری امروز موجود نیست</h2>
+      ${statusLine(st)}
+      <p class="muted">به‌محض دریافت داده‌ی هواشناسی، پیشنهاد امروز همین‌جا نمایش داده می‌شود. تا آن زمان امتیازی نمی‌سازیم.</p>
+    </article>`;
+  }
+
+  if (!bestPick && allAvoid) {
+    const st = noPickStatus || { id: 'unsuitable', label: 'شرایط نامناسب', explanation: 'برف کافی یا کیفیت مناسبی وجود ندارد؛ رفتن پیشنهاد نمی‌شود.' };
+    return `<article class="card best-pick best-empty" data-state="all-avoid">
+      <div class="eyebrow">بهترین انتخاب امروز</div>
+      <h2>امروز هیچ پیستی شرایط مناسب ندارد</h2>
+      ${statusLine(st)}
+      <p class="muted">هیچ پیستی را به‌زور «بهترین» اعلام نمی‌کنیم. وضعیت هر پیست را پایین ببین یا روزهای آینده را در بخش پیش‌بینی بررسی کن.</p>
+      <div class="actions"><a class="btn primary" href="#/forecast">دیدن روزهای آینده</a><a class="btn" href="#/compare">مقایسه پیست‌ها</a></div>
+    </article>`;
+  }
+
+  const b = bestPick;
+  const dateText = b.date ? fmtFull(b.date) : '';
+  return `<article class="card best-pick status-edge-${esc(b.status.id)}" data-best-resort="${esc(b.resortId)}">
+    <div class="best-pick-media">
+      ${b.image ? `<img src="${esc(b.image)}" alt="${esc(b.imageAltFa || b.nameFa)}" loading="eager" decoding="async" width="640" height="360">` : ''}
+    </div>
+    <div class="best-pick-body">
+      <div class="eyebrow">بهترین انتخاب امروز${dateText ? ` • ${esc(dateText)}` : ''}</div>
+      <div class="best-pick-title">
+        <h2><a href="${resortHref(b.resortId)}">${esc(b.nameFa)}</a></h2>
+        <span class="muted">${b.regionFa ? esc(b.regionFa) : ''}${b.basics?.accessFa ? ` • ${esc(b.basics.accessFa)}` : ''}</span>
+      </div>
+      ${statusLine(b.status)}
+      <div class="metrics-grid best-metrics">
+        ${metricBox('کیفیت اسکی', faNum(b.ski), { note: 'برآورد' })}
+        ${metricBox('ایمنی', faNum(b.safety), { note: 'برآورد' })}
+        ${metricBox('دما', fmtTemp(b.temp), { note: 'مدل' })}
+        ${metricBox('برف تازه ۲۴ ساعته', fmtCm(b.fresh24hCm), { note: 'مدل' })}
+        ${metricBox('باد', fmtWind(b.wind), { note: 'مدل' })}
+      </div>
+      ${b.window?.available ? `<p class="best-window">بهترین بازه پیشنهادی: ${fmtWindow(b.window.label)}</p>` : ''}
+      ${b.stale ? '<p class="stale-note">⚠️ این تصمیم بر اساس داده‌ی ذخیره‌شده است.</p>' : ''}
+      <div class="actions">
+        <a class="btn primary" href="${resortHref(b.resortId)}">جزئیات ${esc(b.nameFa)}</a>
+      </div>
+    </div>
+  </article>`;
+}
+
+// ---------------------------------------------------------------- home / resorts list cards
+function resortCard(card, { favorites = [] } = {}) {
+  const c = card;
+  return `<article class="card resort-card status-edge-${esc(c.status.id)}" data-resort-card="${esc(c.resortId)}">
+    <div class="resort-card-head">
+      <a class="resort-thumb" href="${resortHref(c.resortId)}" aria-hidden="true" tabindex="-1">
+        ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy" decoding="async" width="96" height="56">` : ''}
+      </a>
+      <div class="resort-card-title">
+        <h3><a href="${resortHref(c.resortId)}">${esc(c.nameFa)}</a></h3>
+        <span class="muted">${c.regionFa ? esc(c.regionFa) : esc(c.nameEn || '')}</span>
+      </div>
+      ${favoriteButton(c.resortId, c.nameFa, favorites)}
+    </div>
+    <div class="resort-card-status">
+      ${statusBadge(c.status, { compact: true })}
+      <p class="status-explain">${esc(c.status.explanation)}</p>
+    </div>
+    <dl class="mini-metrics">
+      <div><dt>کیفیت اسکی</dt><dd class="tnum">${faNum(c.ski)}</dd></div>
+      <div><dt>ایمنی</dt><dd class="tnum">${faNum(c.safety)}</dd></div>
+      <div><dt>برف تازه ۲۴ساعته</dt><dd class="tnum">${isNum(c.fresh24hCm) ? `${faNum(Math.round(c.fresh24hCm * 10) / 10)} <span class="unit">cm</span>` : DASH}</dd></div>
+      <div><dt>باد</dt><dd class="tnum">${isNum(c.wind) ? `${faNum(Math.round(c.wind))} <span class="unit">km/h</span>` : DASH}</dd></div>
+    </dl>
+  </article>`;
+}
+
+export function renderResortCardsSection(cards = [], { favorites = [], title = 'وضعیت پیست‌ها', subtitle = '', compareHref = '#/compare', compareLabel = 'مقایسه پیست‌ها' } = {}) {
+  return `<div class="section-head">
+      <div>
+        <h2>${esc(title)}</h2>
+        ${subtitle ? `<p class="muted">${esc(subtitle)}</p>` : ''}
+      </div>
+      ${compareHref ? `<a class="link-btn" href="${esc(compareHref)}">${esc(compareLabel)}</a>` : ''}
+    </div>
+    <div class="resort-grid">${(cards || []).map((c) => resortCard(c, { favorites })).join('')}</div>`;
+}
+
+// ---------------------------------------------------------------- day cards
+function dayCard(d, { selected = false, mode = 'select', resortId = '' } = {}) {
+  const label = dayLabel(d.dayIndex, d.date);
+  const dateShort = d.date ? fmtDayMonth(d.date) : '';
+  const actionAttrs = mode === 'goto'
+    ? `data-action="goto-resort-day" data-resort="${esc(resortId || d.resortId)}" data-day="${d.dayIndex}"`
+    : `data-action="select-day" data-day="${d.dayIndex}"`;
+  const title = d.date ? fmtFull(d.date) : label;
+  return `<button type="button" class="day-card${selected ? ' is-selected' : ''}${d.isBest ? ' is-best' : ''} status-edge-${esc(d.status.id)}" ${actionAttrs} aria-pressed="${selected}" title="${esc(title)}">
+    <span class="day-card-head"><span class="day-card-title">${d.isBest ? '⭐ ' : ''}${esc(label)}</span><span class="day-card-date">${esc(dateShort)}</span></span>
+    ${statusBadge(d.status, { compact: true })}
+    <span class="day-card-metrics">
+      <span class="dir-ltr tnum">🎿 ${faNum(d.ski)}</span>
+      <span class="dir-ltr tnum">🛡 ${faNum(d.safety)}</span>
+      <span class="dir-ltr tnum">❄️ ${isNum(d.fresh24hCm) ? faNum(Math.round(d.fresh24hCm * 10) / 10) : DASH}</span>
+      <span>${fmtTempShort(d.tempMin, '↓')} ${fmtTempShort(d.tempMax, '↑')}</span>
+    </span>
+  </button>`;
+}
+
+export function renderHomeForecast(model = {}) {
+  const forecast = model.forecast || [];
+  return `<div class="section-head">
+      <div>
+        <h2>پیش‌بینی ${esc(model.forecastResortName || 'روزهای آینده')}</h2>
+        <p class="muted">${faNum(VIEW.homeForecastDays)} روز آینده — برای جزئیات روی هر روز بزن</p>
+      </div>
+      <a class="link-btn" href="#/forecast">پیش‌بینی کامل</a>
+    </div>
+    ${forecast.length
+      ? `<div class="day-row">${forecast.map((d) => dayCard(d, { mode: 'goto', resortId: model.forecastResortId })).join('')}</div>`
+      : '<p class="empty">داده‌ی پیش‌بینی برای روزهای آینده موجود نیست.</p>'}`;
+}
+
+// ---------------------------------------------------------------- resort detail
+function provenanceBadge(kind) {
+  const map = {
+    model: ['مدل‌شده', 'provenance-model'],
+    estimate: ['برآورد', 'provenance-estimate'],
+    real: ['واقعی / اندازه‌گیری‌شده', 'provenance-real'],
+  };
+  const [label, cls] = map[kind] || map.estimate;
+  return `<span class="provenance ${cls}">${label}</span>`;
+}
+
+function scoreBox(label, score, kind = 'estimate') {
+  return `<div class="score-box">
+    <div class="score-box-head"><span>${esc(label)}</span>${provenanceBadge(kind)}</div>
+    <div class="score-value tnum">${faNum(score)}<span class="score-max">/۱۰۰</span></div>
+    ${bar(score, score === null ? 'bar-unknown' : '')}
+  </div>`;
+}
+
+function factorRows(factors = []) {
+  if (!factors?.length) return '<p class="muted small">—</p>';
+  return `<ul class="factor-list">${factors
+    .map((f) => {
+      const pts = f.points || 0;
+      const cls = pts > 0 ? 'plus' : pts < 0 ? 'minus' : 'zero';
+      const ptsText = pts > 0 ? `+${faNum(pts)}` : faNum(pts);
+      return `<li><span>${faText(f.label)}</span><span class="factor-pts ${cls} tnum">${ptsText}</span></li>`;
+    })
+    .join('')}</ul>`;
+}
+
+function whyList(items = []) {
+  if (!items?.length) return '<li class="muted">—</li>';
+  return items.map((x) => `<li>${faText(x)}</li>`).join('');
+}
+
+function stationTable(stations = []) {
+  if (!stations.length) return '<p class="muted">داده‌ای برای ایستگاه‌ها موجود نیست.</p>';
+  const rows = stations.map((s) => {
+    if (s.failed) {
+      return `<tr>
+        <td class="name-cell">ایستگاه ${faNum(s.index + 1)}</td>
+        <td colspan="8" class="muted">داده دریافت نشد</td>
+      </tr>`;
+    }
+    return `<tr>
+      <td class="name-cell">${esc(s.nameFa)}<span class="sub tnum">${isNum(s.alt) ? `${faNum(s.alt)} m` : ''}</span></td>
+      <td>${statusBadge(s.status, { compact: true })}</td>
+      <td class="tnum">${faNum(s.ski)}</td>
+      <td class="tnum">${faNum(s.safety)}</td>
+      <td class="tnum">${faNum(s.snowScore)}</td>
+      <td>${fmtTemp(s.temp)}</td>
+      <td class="tnum">${isNum(s.wind) ? faNum(Math.round(s.wind)) : DASH}</td>
+      <td class="tnum">${isNum(s.fresh24hCm) ? faNum(Math.round(s.fresh24hCm * 10) / 10) : DASH}</td>
+      <td><button type="button" class="btn tiny" data-action="open-chart" data-loc="${s.index}" aria-label="نمودار ساعتی ${esc(s.nameFa)}">نمودار</button></td>
+    </tr>`;
+  }).join('');
+  return `<div class="table-wrap">
+    <table class="data-table station-table">
+      <thead><tr>
+        <th>ایستگاه</th><th>وضعیت</th><th>🎿</th><th>🛡</th><th>❄️</th><th>دما</th><th>باد</th><th>تازه</th><th>نمودار</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>
+  <p class="meta-note">🎿 کیفیت اسکی • 🛡 ایمنی • ❄️ وضعیت برف — از ۰ تا ۱۰۰ و برآوردی. ایمنی سنجش شرایط جوی است، نه پیش‌بینی رسمی بهمن.</p>`;
+}
+
+function technicalBlock(model = {}) {
+  const t = model.technical;
+  if (!t) return '';
+  const stations = t.stations || [];
+  const dq = t.dataQuality?.level || model.dataQuality?.level;
+  const dqLabel = dq === 'good' ? 'خوب' : dq === 'limited' ? 'محدود' : dq === 'poor' ? 'ضعیف' : 'نامشخص';
+  return `<details class="disclosure">
+    <summary>جزئیات فنی محاسبه</summary>
+    <div class="disclosure-body">
+      <p><b>منبع داده:</b> ${esc(t.source || APP.dataSource)} — مدل <span dir="ltr">${esc(t.model || '')}</span> با شبکه‌ی حدود ${faNum(t.gridKm)} کیلومتر. ${provenanceBadge('model')}</p>
+      <p><b>تصحیح ارتفاع:</b> دمای مدل با نرخ گرادیان ۶٫۵ درجه بر کیلومتر به ارتفاع واقعی هر ایستگاه منتقل می‌شود.</p>
+      ${stations.length ? `<div class="table-wrap"><table class="data-table">
+        <thead><tr><th>ایستگاه</th><th>ارتفاع</th><th>ارتفاع DEM</th><th>اصلاح دما</th></tr></thead>
+        <tbody>${stations.map((s) => `<tr>
+          <td class="name-cell">${esc(s.nameFa)}</td>
+          <td class="tnum">${faNum(s.alt)} m</td>
+          <td class="tnum">${isNum(s.demAlt) ? `${faNum(s.demAlt)} m` : DASH}</td>
+          <td class="tnum">${s.delta === null || s.delta === undefined ? DASH : `<span class="dir-ltr">${s.delta > 0 ? '+' : '−'}${faNum(Math.abs(s.delta), 1)}°C</span>`}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : ''}
+      ${t.sharedCell ? '<p><b>⚠️ محدودیت شبکه:</b> بعضی ایستگاه‌های این پیست در یک سلول شبکه‌ی مدل می‌افتند؛ باد و بارش آن‌ها یکسان است و فقط دما تفکیک می‌شود. پس «بهترین ارتفاع» در چنین پیستی نشانه‌ی داده‌ی مستقل نیست.</p>' : ''}
+      ${isNum(t.minSafety) && t.minSafety < 55 ? `<p><b>کف ایمنی:</b> رأی نهایی با ضعیف‌ترین ایستگاه${t.minSafetyZone ? ` (${esc(t.minSafetyZone)})` : ''} محدود می‌شود: <span class="tnum">${faNum(t.minSafety)}/۱۰۰</span>.</p>` : ''}
+      <p><b>کیفیت داده:</b> ${esc(dqLabel)}${isNum(t.missingCount) ? ` — ${faNum(t.missingCount)} متغیر کلیدی ناقص` : ''}${t.updatedAt ? ` • آخرین دریافت: ${esc(fmtTime(t.updatedAt))}${t.stale ? ' (ذخیره‌شده)' : ''}` : ''}</p>
+      ${(t.confidenceNotes || []).length ? `<p><b>پایه توصیه پایین‌تر است چون:</b> ${faText(t.confidenceNotes.join(' • '))}</p>` : ''}
+    </div>
+  </details>`;
+}
+
+function roadCard(road, roadName = '') {
+  if (!road || road.failed) return '';
+  const cls = road.level === 'bad' ? 'road-bad' : road.level === 'caution' ? 'road-warn' : 'road-ok';
+  const label = road.level === 'bad' ? 'نامساعد' : road.level === 'caution' ? 'احتیاط' : road.level === 'ok' ? 'عادی' : 'نامشخص';
+  return `<article class="card road-card ${cls}">
+    <div class="section-head"><h2>برآورد مسیر${roadName ? ` ${esc(roadName)}` : ''}</h2>${provenanceBadge('estimate')}</div>
+    <p class="road-level">وضعیت جوی مسیر: <b>${esc(label)}</b></p>
+    <ul class="bullet-list">${(road.notes || []).map((n) => `<li>${faText(n)}</li>`).join('')}</ul>
+    <p class="meta-note">⚠️ ${esc(road.disclaimer || '')}</p>
+  </article>`;
+}
+
+export function renderDetailLoading(resortName = '') {
+  return `<div class="card loading-card">
+    <div class="skeleton-line wide"></div>
+    <div class="skeleton-line"></div>
+    <p class="muted">در حال دریافت داده‌ی ${esc(resortName || 'پیست')}…</p>
+  </div>`;
+}
+
+export function renderResortDetailView(model = {}, { road = null, roadName = '', favorites = [] } = {}) {
+  const m = model;
+  const status = m.status || { id: 'unknown', label: 'اطلاعات کافی موجود نیست', explanation: 'داده‌ای برای این پیست در دسترس نیست؛ امتیازی اعلام نمی‌کنیم.' };
+  const dateText = m.date ? fmtFull(m.date) : '';
+  const safe = !m.failed;
+  const nameFa = m.nameFa || 'پیست';
+
+  const hero = `<article class="card detail-hero status-edge-${esc(status.id)}" data-detail-resort="${esc(m.resortId || '')}">
+    <div class="detail-hero-media">
+      ${m.image ? `<img src="${esc(m.image)}" alt="${esc(m.imageAltFa || nameFa)}" loading="eager" decoding="async" width="640" height="360">` : ''}
+    </div>
+    <div class="detail-hero-body">
+      <div class="eyebrow">${dateText ? `${esc(dateText)}` : esc(dayLabel(m.dayIndex || 0, ''))}${m.regionFa ? ` • ${esc(m.regionFa)}` : ''}</div>
+      <div class="detail-title-row">
+        <h1>${esc(m.fullNameFa || nameFa)}</h1>
+        <div class="detail-actions">
+          ${favoriteButton(m.resortId, nameFa, favorites)}
+          <button type="button" class="icon-btn" data-action="share-resort" aria-label="اشتراک‌گذاری ${esc(nameFa)}" title="اشتراک‌گذاری">↗</button>
+        </div>
+      </div>
+      ${statusLine(status)}
+      <p class="meta-note">آخرین به‌روزرسانی: ${m.updatedAt ? esc(fmtTime(m.updatedAt)) : DASH}${m.stale ? ' • ⚠️ داده‌ی ذخیره‌شده' : ''}${m.partial ? ' • بعضی ایستگاه‌ها داده ندارند' : ''}</p>
+      ${!safe ? `<div class="notice">داده‌ای برای این پیست دریافت نشد؛ به‌جای ساختن عدد، وضعیت را «نامشخص» نشان می‌دهیم.</div>
+        <div class="actions"><button type="button" class="btn primary" data-action="retry">تلاش مجدد</button></div>` : `
+      <div class="scores-grid">
+        ${scoreBox('🎿 کیفیت اسکی', m.ski, 'estimate')}
+        ${scoreBox('🛡 ایمنی', m.safety, 'estimate')}
+        ${scoreBox('❄️ وضعیت برف', m.snowScore, 'estimate')}
+      </div>
+      <div class="planning-grid">
+        ${metricBox('⏰ بهترین بازه', m.bestWindow?.label ? fmtWindow(m.bestWindow.label) : esc(m.bestWindowReason || DASH))}
+        ${metricBox('🏔️ بهترین ارتفاع', m.bestElev?.nameFa ? esc(m.bestElev.nameFa) : DASH)}
+        ${metricBox('📈 روند', m.trend?.label ? esc(m.trend.label) : 'روند نامشخص')}
+        ${metricBox('❄️ فرصت برف', m.snowOpp ? `${faNum(m.snowOpp.score ?? 0)} <span class="unit">${esc(m.snowOpp.label || '')}</span>` : DASH, { note: 'برآورد' })}
+      </div>
+      <p class="meta-note">🎿 کیفیت اسکی = تجربه‌ی کلی • ❄️ وضعیت برف = جنس سطح • 🛡 ایمنی = سنجش ایمنی جوی (نه پیش‌بینی رسمی بهمن). اعداد برآوردی‌اند و جای تصمیم نهایی و گزارش رسمی پیست را نمی‌گیرند.</p>
+      ${m.lateDay ? '<p class="notice">🌙 ساعات اسکی امروز تقریباً گذشته است؛ تحلیل بر اساس کل روز است. برای برنامه‌ریزی روزهای آینده را ببین.</p>' : ''}
+      ${m.verdict?.safetyGate ? '<p class="notice danger">🛡 ایمنی اجازه‌ی توصیه‌ی مثبت نمی‌دهد؛ دلیلش را در «چرا این تصمیم؟» ببین.</p>' : ''}
+      `}
+    </div>
+  </article>`;
+
+  const weather = safe ? `<section class="card">
+    <div class="section-head">
+      <h2>شرایط جوی</h2>
+      ${provenanceBadge('model')}
+    </div>
+    <div class="weather-grid">
+      ${metricBox('دما', fmtTemp(m.temp))}
+      ${metricBox('احساس دما', fmtTemp(m.feelsLike))}
+      ${metricBox('باد', fmtWind(m.wind))}
+      ${metricBox('گاست باد', fmtWind(m.gust))}
+      ${metricBox('دید', fmtKm(m.visKm))}
+      ${metricBox('ابر', fmtPct(m.cloud))}
+      ${metricBox('برف تازه ۲۴ساعته', fmtCm(m.fresh24hCm))}
+      ${metricBox('عمق برف', m.depthKnown && isNum(m.depthCm) ? fmtCm(m.depthCm) : 'نامشخص')}
+    </div>
+    <p class="meta-note">داده‌های جوی پیش‌بینی مدل عددی Open-Meteo هستند (مدل‌شده) و اندازه‌گیری لحظه‌ای ایستگاه نیستند.</p>
+  </section>` : '';
+
+  const snow = safe ? `<section class="card">
+    <div class="section-head">
+      <h2>وضعیت سطح برف</h2>
+      ${provenanceBadge('estimate')}
+    </div>
+    ${m.snowSurface
+      ? `<div class="snow-surface">
+          <strong>${esc(m.snowSurface.label || 'نامشخص')}</strong>
+          <span class="tnum">امتیاز سطح: ${faNum(m.snowSurface.score)}</span>
+        </div>`
+      : '<p class="muted">وضعیت سطح برف نامشخص است.</p>'}
+    <div class="flag-list">
+      ${m.flags?.refreeze ? `<span class="flag warn">🧊 ${esc(m.flags.refreezeLabel || 'احتمال یخ‌زدگی شبانه')}</span>` : ''}
+      ${m.flags?.rainOnSnow ? `<span class="flag bad">${faText(m.flags.rainOnSnowLabel || 'باران روی برف')}</span>` : ''}
+      ${m.flags?.freezingRain ? `<span class="flag bad">${faText(m.flags.freezingRainLabel || 'احتمال باران یخ‌زده')}</span>` : ''}
+    </div>
+    <p class="meta-note">این وضعیت از داده‌ی مدل و قواعد فیزیکی برآورد می‌شود و اندازه‌گیری مستقیم سطح برف نیست.</p>
+  </section>` : '';
+
+  const provenance = `<section class="provenance-note" aria-label="تفکیک نوع داده">
+    <div>${provenanceBadge('model')}<span>پیش‌بینی عددی هوا: دما، باد، دید، ابر و بارش.</span></div>
+    <div>${provenanceBadge('estimate')}<span>مشتق از مدل: کیفیت اسکی، ایمنی، وضعیت سطح برف و ریسک جوی.</span></div>
+    <div>${provenanceBadge('real')}<span>داده‌ی اندازه‌گیری‌شده‌ی زنده‌ی ایستگاه‌ها در این نسخه وجود ندارد.</span></div>
+  </section>`;
+
+  const dayRow = `<section class="card" id="detail-days" aria-label="پیش‌بینی روزهای آینده">
+    <div class="section-head">
+      <h2>پیش‌بینی روزهای آینده</h2>
+      <span class="muted">${faNum((m.days || []).length)} روز — روی هر روز بزن</span>
+    </div>
+    ${(m.days || []).length
+      ? `<div class="day-row">${m.days.map((d) => dayCard(d, { selected: d.dayIndex === m.dayIndex, mode: 'select' })).join('')}</div>`
+      : '<p class="empty">داده‌ای برای روزهای آینده موجود نیست.</p>'}
+  </section>`;
+
+  const why = safe ? `<details class="disclosure">
+    <summary>🧭 چرا این تصمیم؟</summary>
+    <div class="disclosure-body">
+      <div class="why-grid">
+        <div><h3>✅ نقاط قوت</h3><ul class="bullet-list">${whyList(m.why?.pros)}</ul></div>
+        <div><h3>⚠️ نقاط ضعف</h3><ul class="bullet-list">${whyList(m.why?.cons)}</ul></div>
+        <div><h3>📌 نکات</h3><ul class="bullet-list">${whyList(m.why?.notes)}</ul></div>
+      </div>
+      <div class="why-grid two">
+        <div><h3>عوامل کیفیت اسکی</h3>${factorRows(m.skiFactors)}</div>
+        <div><h3>عوامل ایمنی</h3>${factorRows(m.safetyFactors)}</div>
+      </div>
+      <div class="chip-row">
+        <span class="chip">🎯 پایه توصیه: <b>${esc(m.confidence?.label || 'نامشخص')}</b>${isNum(m.confidence?.pct) ? ` <span class="tnum">(${faNum(m.confidence.pct)}٪)</span>` : ''}</span>
+        <span class="chip">📡 کیفیت داده: <b>${m.dataQuality?.level === 'good' ? 'خوب' : m.dataQuality?.level === 'limited' ? 'محدود' : m.dataQuality?.level === 'poor' ? 'ضعیف' : 'نامشخص'}</b></span>
+        <span class="chip">⛰️ ریسک جوی: <b>${esc(m.risk?.label || 'نامشخص')}</b> (برآورد)</span>
+      </div>
+      <p class="meta-note">«پایه توصیه» احتمال درست بودن پیش‌بینی نیست؛ فقط کامل بودن و تازگی داده‌ها را نشان می‌دهد.</p>
+      ${(m.confidence?.notes || []).length ? `<p class="meta-note">پایه پایین‌تر است چون: ${faText(m.confidence.notes.join(' • '))}</p>` : ''}
+      <p class="meta-note">⚠️ ${esc(RISK.disclaimer)}</p>
+    </div>
+  </details>` : '';
+
+  const stations = safe ? `<details class="disclosure">
+    <summary>ایستگاه‌ها و جدول جزئیات</summary>
+    <div class="disclosure-body">${stationTable(m.stations || [])}</div>
+  </details>` : '';
+
+  return `<div class="detail-view">
+    <nav class="breadcrumb" aria-label="مسیر صفحه"><a href="#/resorts">پیست‌ها</a><span>/</span><span>${esc(nameFa)}</span></nav>
+    ${hero}
+    ${weather}
+    ${snow}
+    ${provenance}
+    ${dayRow}
+    ${why}
+    ${stations}
+    ${technicalBlock(m)}
+    ${roadCard(road, roadName)}
+  </div>`;
+}
+
+// ---------------------------------------------------------------- comparison
+export function renderCompareView(model = {}) {
+  const rows = model.rows || [];
+  const sort = model.sort || 'default';
+  const dateText = model.date ? fmtFull(model.date) : '';
+  const sorts = [
+    { id: 'default', label: 'پیشنهاد امروز' },
+    { id: 'ski', label: 'بیشترین کیفیت اسکی' },
+    { id: 'safety', label: 'بیشترین ایمنی' },
+    { id: 'fresh', label: 'بیشترین برف تازه' },
+    { id: 'wind', label: 'کمترین باد' },
+  ];
+  const sortBar = `<div class="sort-bar" role="group" aria-label="مرتب‌سازی مقایسه">
+    ${sorts.map((s) => `<button type="button" class="sort-btn${sort === s.id ? ' is-active' : ''}" data-action="sort-compare" data-sort="${s.id}" aria-pressed="${sort === s.id}">${esc(s.label)}</button>`).join('')}
+  </div>`;
+
+  if (!rows.length) {
+    return `<div class="section-head"><div><h2>مقایسه پیست‌ها</h2></div><a class="link-btn" href="#/resorts">بازگشت به پیست‌ها</a></div>
+      <div class="card"><p class="empty">داده‌ای برای مقایسه موجود نیست.</p></div>`;
+  }
+
+  const cards = rows.map((r) => {
+    const best = r.isBest || {};
+    const cell = (label, valueHtml, isBest, kind = 'default') => `<div class="compare-metric${isBest ? ' is-best' : ''}${kind === 'wind' ? ' metric-wind' : ''}">
+      <div class="compare-metric-label">${esc(label)}${isBest ? ' <span class="best-mark">بهترین</span>' : ''}</div>
+      <div class="compare-metric-value tnum">${valueHtml}</div>
+    </div>`;
+    return `<article class="card compare-card status-edge-${esc(r.status.id)}" data-compare-resort="${esc(r.resortId)}">
+      <div class="compare-card-head">
+        <div>
+          <h3><a href="${resortHref(r.resortId)}">${esc(r.nameFa)}</a></h3>
+          <span class="muted">${r.regionFa ? esc(r.regionFa) : ''}</span>
+        </div>
+        ${statusBadge(r.status, { compact: true })}
+      </div>
+      <p class="status-explain">${esc(r.status.explanation)}</p>
+      <div class="compare-metrics">
+        ${cell('❄️ برف تازه ۲۴ساعته', fmtCm(r.fresh24hCm), best.fresh)}
+        ${cell('💨 باد', fmtWind(r.wind), best.wind, 'wind')}
+        ${cell('🎿 کیفیت اسکی', faNum(r.ski), best.ski)}
+        ${cell('🛡 ایمنی', faNum(r.safety), best.safety)}
+      </div>
+      <div class="actions"><a class="btn" href="${resortHref(r.resortId)}">جزئیات ${esc(r.nameFa)}</a></div>
+    </article>`;
+  }).join('');
+
+  return `<div class="section-head">
+      <div>
+        <h2>مقایسه پیست‌ها</h2>
+        <p class="muted">${dateText ? esc(dateText) : 'امروز'} — مقایسه‌ی برف تازه، باد، کیفیت اسکی و ایمنی</p>
+      </div>
+      <a class="link-btn" href="#/resorts">بازگشت به پیست‌ها</a>
+    </div>
+    ${sortBar}
+    <div class="compare-grid">${cards}</div>
+    <p class="meta-note">ایمنی سنجش شرایط جوی است و پیش‌بینی رسمی بهمن نیست. اعداد از ۰ تا ۱۰۰ و برآوردی‌اند؛ «—» یعنی داده‌ی کافی موجود نیست.</p>`;
+}
+
+// ---------------------------------------------------------------- forecast section
+export function renderForecastResortSection(model = {}, { resorts = {}, order = [] } = {}) {
+  const days = model.days || [];
+  const switcher = order.length
+    ? `<div class="resort-switcher" role="group" aria-label="انتخاب پیست">${order.map((id) => `<button type="button" class="chip-btn${id === model.selectedResortId ? ' is-active' : ''}" data-action="select-resort" data-resort="${esc(id)}" aria-pressed="${id === model.selectedResortId}">${esc(resorts[id]?.nameFa || id)}</button>`).join('')}</div>`
+    : '';
+  return `<div class="section-head">
+      <div>
+        <h2>پیش‌بینی ${esc(model.selectedResortName || 'پیست')}</h2>
+        <p class="muted">۷ روز آینده — روی هر روز بزن تا جزئیات پیست باز شود</p>
+      </div>
+      ${model.selectedResortId ? `<a class="link-btn" href="${resortHref(model.selectedResortId)}">جزئیات کامل</a>` : ''}
+    </div>
+    ${switcher}
+    ${days.length
+      ? `<div class="day-row">${days.map((d) => dayCard(d, { mode: 'goto', resortId: model.selectedResortId })).join('')}</div>`
+      : '<p class="empty">داده‌ی پیش‌بینی برای این پیست موجود نیست.</p>'}`;
+}
+
+export function renderWeekOverview(weekRows = []) {
+  if (!weekRows.length) return `<div class="section-head"><h2>بهترین انتخاب هر روز</h2></div><p class="empty">داده‌ای برای هفته موجود نیست.</p>`;
+  const cards = weekRows.map((row) => {
+    const label = dayLabel(row.dayIndex, row.date);
+    const dateShort = row.date ? fmtDayMonth(row.date) : '';
+    if (row.unknown) {
+      return `<article class="card week-card status-edge-unknown">
+        <div class="week-card-head"><span class="day-card-title">${esc(label)}</span><span class="day-card-date">${esc(dateShort)}</span></div>
+        ${statusBadge(row.status, { compact: true })}
+      </article>`;
+    }
+    if (row.allAvoid) {
+      return `<article class="card week-card status-edge-${esc(row.status.id)}">
+        <div class="week-card-head"><span class="day-card-title">${esc(label)}</span><span class="day-card-date">${esc(dateShort)}</span></div>
+        ${statusBadge(row.status, { compact: true })}
+        <p class="status-explain">هیچ پیستی شرایط مناسب ندارد.</p>
+      </article>`;
+    }
+    const b = row.best;
+    return `<article class="card week-card status-edge-${esc(row.status.id)}">
+      <div class="week-card-head"><span class="day-card-title">${esc(label)}</span><span class="day-card-date">${esc(dateShort)}</span></div>
+      ${statusBadge(row.status, { compact: true })}
+      <a class="week-best" href="${resortHref(b.resortId)}">${esc(b.nameFa)}</a>
+      <div class="week-metrics tnum"><span class="dir-ltr">🎿 ${faNum(b.ski)}</span><span class="dir-ltr">🛡 ${faNum(b.safety)}</span></div>
+      ${b.window?.available ? `<span class="muted small">${fmtWindow(b.window.label)}</span>` : ''}
+    </article>`;
+  }).join('');
+  return `<div class="section-head"><div><h2>بهترین انتخاب هر روز</h2><p class="muted">هر روز فقط وقتی پیستی پیشنهاد می‌شود که شرایطش مناسب باشد</p></div></div>
+    <div class="week-grid">${cards}</div>`;
+}
+
+export function renderSnowOutlook(snowDays = [], { resortName = '', horizonDays = APP.forecastDays } = {}) {
+  if (!snowDays.length) {
+    return `<div class="section-head"><h2>روزهای برفی پیش‌رو</h2></div>
+      <div class="card"><p><b>تا ${faNum(horizonDays)} روز آینده، برف قابل توجهی برای ${esc(resortName || 'این پیست')} پیش‌بینی نمی‌شود.</b></p>
+      <p class="muted">هوا ممکن است سرد بماند، اما سیگنال بارش برفی وجود ندارد؛ عددی هم به‌عنوان «روز برفی» نمی‌سازیم.</p></div>`;
+  }
+  const allMeasured = snowDays.every((d) => d.fresh > 0);
+  const title = allMeasured ? 'بهترین روزهای برفی' : 'روزهای با احتمال برف';
+  const medals = ['🥇', '🥈', '🥉'];
+  const cards = snowDays.map((d, i) => {
+    const label = dayLabel(d.dayIndex, d.date);
+    const dateShort = d.date ? fmtDayMonth(d.date) : '';
+    const medal = medals[i] || '';
+    return `<button type="button" class="card snow-card status-edge-${esc(d.status.id)}" data-action="goto-resort-day" data-resort="${esc(d.resortId || '')}" data-day="${d.dayIndex}">
+      <span class="day-card-head"><span class="day-card-title">${medal ? `${medal} ` : ''}${esc(label)}</span><span class="day-card-date">${esc(dateShort)}</span></span>
+      <span class="snow-amount tnum">${d.fresh >= 1 ? `${faNum(d.fresh)} <span class="unit">cm برف</span>` : `<span class="dir-ltr">${faNum(d.prob)}٪</span> <span class="unit">احتمال بارش برفی</span>`}</span>
+      <span class="snow-meta tnum"><span class="dir-ltr">🎿 ${faNum(d.ski)}</span> <span class="dir-ltr">🛡 ${faNum(d.safety)}</span> <span class="dir-ltr">فرصت برف ${faNum(d.oppScore)}</span></span>
+      ${statusBadge(d.status, { compact: true })}
+    </button>`;
+  }).join('');
+  return `<div class="section-head"><div><h2>${title} ${esc(resortName)}</h2><p class="muted">بر اساس برفِ سردِ پیش‌بینی‌شده و شرایط باد و دما</p></div></div>
+    <div class="snow-grid">${cards}</div>`;
+}
