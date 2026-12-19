@@ -98,7 +98,7 @@ snowf/
 │   ├── charts.js              # Chart.js (پین‌شده، فقط در مودال)
 │   └── ui.js                  # فرمت‌دهی فارسی + رندرهای سازگار قدیمی
 ├── data/resorts.json          # منبع واحد داده‌ی استاندارد پیست‌ها
-├── assets/resorts/*.svg       # تصاویر شماتیک محلی پیست‌ها
+├── assets/resorts/*.png       # تصاویر شماتیک محلی پیست‌ها
 ├── worker/                    # بک‌اند مستقل روی Cloudflare Workers
 │   ├── wrangler.toml          # نام Worker، بایندینگ KV، Cron و متغیرها
 │   └── src/

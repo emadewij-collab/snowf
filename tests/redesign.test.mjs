@@ -91,10 +91,10 @@ function fakeBundle(over = {}) {
 }
 
 const RESORTS = {
-  tochal: { id: 'tochal', nameFa: 'توچال', regionFa: 'تهران', image: './assets/resorts/tochal.svg', basics: {} },
-  dizin: { id: 'dizin', nameFa: 'دیزین', regionFa: 'البرز', image: './assets/resorts/dizin.svg', basics: {} },
-  darbandsar: { id: 'darbandsar', nameFa: 'دربندسر', regionFa: 'تهران', image: './assets/resorts/darbandsar.svg', basics: {} },
-  shemshak: { id: 'shemshak', nameFa: 'شمشک', regionFa: 'تهران', image: './assets/resorts/shemshak.svg', basics: {} },
+  tochal: { id: 'tochal', nameFa: 'توچال', regionFa: 'تهران', image: './assets/resorts/tochal.png', basics: {} },
+  dizin: { id: 'dizin', nameFa: 'دیزین', regionFa: 'البرز', image: './assets/resorts/dizin.png', basics: {} },
+  darbandsar: { id: 'darbandsar', nameFa: 'دربندسر', regionFa: 'تهران', image: './assets/resorts/darbandsar.png', basics: {} },
+  shemshak: { id: 'shemshak', nameFa: 'شمشک', regionFa: 'تهران', image: './assets/resorts/shemshak.png', basics: {} },
 };
 const ORDER = ['tochal', 'dizin', 'darbandsar', 'shemshak'];
 
@@ -211,7 +211,7 @@ describe('home model: honest best pick', () => {
     assert.equal(model.bestPick.status.id, 'excellent');
     const html = V.renderBestPickCard(model);
     assert.ok(html.includes('دیزین'));
-    assert.ok(html.includes('./assets/resorts/dizin.svg'));
+    assert.ok(html.includes('./assets/resorts/dizin.png'));
     assert.ok(html.includes('عالی برای اسکی'));
     assert.ok(html.includes('کیفیت اسکی'));
     assert.ok(html.includes('ایمنی'));
@@ -608,14 +608,18 @@ describe('polished, smaller resort imagery', () => {
     assert.ok(!/min-height:\s*280px/.test(css), 'the old oversized hero must be gone');
   });
 
-  it('keeps four richer local SVG scenes without external references', () => {
+  it('ships four optimized local PNG scenes with bounded dimensions', () => {
     for (const id of ['tochal', 'dizin', 'darbandsar', 'shemshak']) {
-      const svg = read(`assets/resorts/${id}.svg`);
-      assert.ok(svg.startsWith('<svg'));
-      assert.ok(svg.includes('viewBox="0 0 640 360"'));
-      assert.ok(svg.includes('role="img"'));
-      assert.ok((svg.match(/<path /g) || []).length >= 12, `${id}.svg should be a detailed scene`);
-      assert.ok(!/<script|<image|href="https?:/i.test(svg), `${id}.svg must stay self-contained`);
+      const file = join(ROOT, `assets/resorts/${id}.png`);
+      assert.ok(existsSync(file), `missing ${id}.png`);
+      const buf = readFileSync(file);
+      assert.deepEqual([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const width = buf.readUInt32BE(16);
+      const height = buf.readUInt32BE(20);
+      assert.equal(width, 960, `${id}.png should be web-sized at 960px wide`);
+      assert.ok(height >= 300 && height <= 600, `${id}.png has unexpected height ${height}`);
+      assert.ok(buf.length <= 600 * 1024, `${id}.png is too heavy (${buf.length} bytes)`);
+      assert.ok(!existsSync(join(ROOT, `assets/resorts/${id}.svg`)), `old ${id}.svg should be removed`);
     }
   });
 });
@@ -693,7 +697,7 @@ describe('standardized resort data layer', () => {
     assert.equal(out.nameEn, 'test');
     assert.deepEqual(out.elevations, { min: 2500, max: 3000 });
     assert.deepEqual(out.coordinates, { lat: 36, lon: 51 });
-    assert.equal(out.image, './assets/resorts/test.svg');
+    assert.equal(out.image, './assets/resorts/test.png');
   });
 });
 
@@ -831,12 +835,12 @@ describe('redesigned shell, styling and PWA', () => {
     const sw = read('service-worker.js');
     for (const p of [
       './js/resort-analysis.js', './js/decision.js', './js/router.js', './js/views.js',
-      './assets/resorts/tochal.svg', './assets/resorts/dizin.svg',
-      './assets/resorts/darbandsar.svg', './assets/resorts/shemshak.svg',
+      './assets/resorts/tochal.png', './assets/resorts/dizin.png',
+      './assets/resorts/darbandsar.png', './assets/resorts/shemshak.png',
     ]) {
       assert.ok(sw.includes(`'${p}'`), `service worker missing ${p}`);
     }
-    assert.ok(sw.includes("snowf-v9"));
+    assert.ok(sw.includes("snowf-v10"));
   });
 
   it('manifest uses the redesign colours and keeps all icons', () => {

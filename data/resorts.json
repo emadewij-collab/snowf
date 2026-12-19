@@ -11,7 +11,7 @@
       "fullNameFa": "پیست توچال",
       "coordinates": { "lat": 35.8885, "lon": 51.4118 },
       "elevations": { "min": 1900, "max": 3740 },
-      "image": "./assets/resorts/tochal.svg",
+      "image": "./assets/resorts/tochal.png",
       "imageAltFa": "تصویر شماتیک کوهستان توچال",
       "basics": {
         "typeFa": "پیست اسکی",
@@ -33,7 +33,7 @@
       "fullNameFa": "پیست دیزین",
       "coordinates": { "lat": 36.054, "lon": 51.448 },
       "elevations": { "min": 2650, "max": 3600 },
-      "image": "./assets/resorts/dizin.svg",
+      "image": "./assets/resorts/dizin.png",
       "imageAltFa": "تصویر شماتیک کوهستان دیزین",
       "basics": {
         "typeFa": "پیست اسکی",
@@ -55,7 +55,7 @@
       "fullNameFa": "پیست دربندسر",
       "coordinates": { "lat": 36.043, "lon": 51.465 },
       "elevations": { "min": 2600, "max": 3570 },
-      "image": "./assets/resorts/darbandsar.svg",
+      "image": "./assets/resorts/darbandsar.png",
       "imageAltFa": "تصویر شماتیک کوهستان دربندسر",
       "basics": {
         "typeFa": "پیست اسکی",
@@ -77,7 +77,7 @@
       "fullNameFa": "پیست شمشک",
       "coordinates": { "lat": 36.028, "lon": 51.489 },
       "elevations": { "min": 2550, "max": 3050 },
-      "image": "./assets/resorts/shemshak.svg",
+      "image": "./assets/resorts/shemshak.png",
       "imageAltFa": "تصویر شماتیک کوهستان شمشک",
       "basics": {
         "typeFa": "پیست اسکی",

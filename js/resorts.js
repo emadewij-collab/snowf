@@ -22,7 +22,7 @@ const FALLBACK = {
   tochal: {
     id: 'tochal', nameFa: 'توچال', nameEn: 'Tochal', regionFa: 'تهران', fullNameFa: 'پیست توچال',
     coordinates: { lat: 35.8885, lon: 51.4118 }, elevations: { min: 1900, max: 3740 },
-    image: './assets/resorts/tochal.svg', imageAltFa: 'تصویر شماتیک کوهستان توچال',
+    image: './assets/resorts/tochal.png', imageAltFa: 'تصویر شماتیک کوهستان توچال',
     basics: { typeFa: 'پیست اسکی', accessFa: 'جاده ولنجک', summaryFa: 'پیست اسکی توچال در دامنه‌های جنوبی رشته‌کوه البرز و شمال تهران قرار دارد.' },
     locations: [
       { id: 'tochal-summit', nameFa: 'ایستگاه ۷ (قله)', shortFa: 'قله', zone: 'summit', alt: 3740, demAlt: 3733, lat: 35.8885, lon: 51.4118 },
@@ -34,7 +34,7 @@ const FALLBACK = {
   dizin: {
     id: 'dizin', nameFa: 'دیزین', nameEn: 'Dizin', regionFa: 'البرز', fullNameFa: 'پیست دیزین',
     coordinates: { lat: 36.054, lon: 51.448 }, elevations: { min: 2650, max: 3600 },
-    image: './assets/resorts/dizin.svg', imageAltFa: 'تصویر شماتیک کوهستان دیزین',
+    image: './assets/resorts/dizin.png', imageAltFa: 'تصویر شماتیک کوهستان دیزین',
     basics: { typeFa: 'پیست اسکی', accessFa: 'جاده چالوس', summaryFa: 'پیست اسکی دیزین در ارتفاعات البرز مرکزی در استان البرز قرار دارد.' },
     locations: [
       { id: 'dizin-summit', nameFa: 'قله (سی‌چال)', shortFa: 'قله', zone: 'summit', alt: 3600, demAlt: 3527, lat: 36.054, lon: 51.448 },
@@ -46,7 +46,7 @@ const FALLBACK = {
   darbandsar: {
     id: 'darbandsar', nameFa: 'دربندسر', nameEn: 'Darbandsar', regionFa: 'تهران', fullNameFa: 'پیست دربندسر',
     coordinates: { lat: 36.043, lon: 51.465 }, elevations: { min: 2600, max: 3570 },
-    image: './assets/resorts/darbandsar.svg', imageAltFa: 'تصویر شماتیک کوهستان دربندسر',
+    image: './assets/resorts/darbandsar.png', imageAltFa: 'تصویر شماتیک کوهستان دربندسر',
     basics: { typeFa: 'پیست اسکی', accessFa: 'جاده فشم', summaryFa: 'پیست اسکی دربندسر در منطقهٔ شمیرانات در شمال تهران قرار دارد.' },
     locations: [
       { id: 'darbandsar-summit', nameFa: 'قله', shortFa: 'قله', zone: 'summit', alt: 3570, demAlt: 3589, lat: 36.043, lon: 51.465 },
@@ -58,7 +58,7 @@ const FALLBACK = {
   shemshak: {
     id: 'shemshak', nameFa: 'شمشک', nameEn: 'Shemshak', regionFa: 'تهران', fullNameFa: 'پیست شمشک',
     coordinates: { lat: 36.028, lon: 51.489 }, elevations: { min: 2550, max: 3050 },
-    image: './assets/resorts/shemshak.svg', imageAltFa: 'تصویر شماتیک کوهستان شمشک',
+    image: './assets/resorts/shemshak.png', imageAltFa: 'تصویر شماتیک کوهستان شمشک',
     basics: { typeFa: 'پیست اسکی', accessFa: 'جاده شمشک', summaryFa: 'پیست اسکی شمشک در منطقهٔ شمیرانات در شمال تهران قرار دارد.' },
     locations: [
       { id: 'shemshak-summit', nameFa: 'قله', shortFa: 'قله', zone: 'summit', alt: 3050, demAlt: 3006, lat: 36.028, lon: 51.489 },
@@ -101,7 +101,7 @@ export function standardizeResort(id, raw = {}) {
     regionFa: raw.regionFa || '',
     coordinates,
     elevations,
-    image: raw.image || `./assets/resorts/${id}.svg`,
+    image: raw.image || `./assets/resorts/${id}.png`,
     imageAltFa: raw.imageAltFa || `تصویر شماتیک کوهستان ${nameFa}`,
     basics: {
       typeFa: 'پیست اسکی',
