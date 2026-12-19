@@ -179,7 +179,7 @@ async function loadAll(force) {
     S.wx[id] = S.wx[id] || [];
     resort.locations.forEach((loc, i) => {
       slots.push({ id, i, loc });
-      points.push({ lat: loc.lat, lon: loc.lon });
+      points.push({ resort: id, stationId: loc.id, lat: loc.lat, lon: loc.lon });
     });
   }
 
@@ -212,6 +212,7 @@ async function loadAll(force) {
           const s = slots[missing[k]];
           const r = entries && entries[n];
           if (!s || !r) return;
+          if (!r.error && r.stale) { S.stalePainted = true; hadStale = true; }
           S.wx[s.id][s.i] = r.error
             ? { error: true }
             : { data: r.data, updatedAt: r.updatedAt, stale: !!r.stale, grid: r.grid };
@@ -222,6 +223,7 @@ async function loadAll(force) {
     });
     results.forEach((r, k) => {
       const s = slots[missing[k]];
+      if (!r.error && r.stale) { S.stalePainted = true; hadStale = true; }
       S.wx[s.id][s.i] = r.error
         ? { error: true }
         : { data: r.data, updatedAt: r.updatedAt, stale: !!r.stale, grid: r.grid };
@@ -281,7 +283,13 @@ async function loadRoad(resortId) {
     .filter((p) => p.road);
   if (!pairs.length) return;
   try {
-    const results = await getRoadForecasts(pairs.map((p) => ({ lat: p.road.lat, lon: p.road.lon })));
+    const results = await getRoadForecasts(pairs.map((p) => ({
+      resort: p.id,
+      kind: 'road',
+      stationId: `${p.id}-road`,
+      lat: p.road.lat,
+      lon: p.road.lon,
+    })));
     pairs.forEach((p, i) => {
       const r = results[i];
       S.road[p.id] = r && !r.error ? r : { error: true };
@@ -611,7 +619,7 @@ function renderStaleBanner() {
 function renderFooterMeta() {
   const el = $('footer-meta');
   if (el) {
-    el.textContent = `افق: ${UI.faNum(APP.forecastDays)} روز • منبع اصلی: ${APP.dataSource} (${MODEL.name}) • منبع دوم: Snow-Forecast.com (ویجت رایگان) • کش محلی: ${UI.faNum(Math.round(CACHE_TTL_MS / 60000))} دقیقه`;
+    el.textContent = `افق: ${UI.faNum(APP.forecastDays)} روز • منبع اصلی: ${APP.dataSource} (${MODEL.name}) • منبع دوم: Snow-Forecast.com (ویجت رایگان) • سرویس: Cloudflare Worker • کش محلی: ${UI.faNum(Math.round(CACHE_TTL_MS / 60000))} دقیقه`;
   }
   const v = $('app-version');
   if (v) v.textContent = `برف‌کو نسخه ${UI.faNum(APP.version)}`;

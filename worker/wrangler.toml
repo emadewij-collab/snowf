@@ -1,0 +1,24 @@
+name = "snowf-api"
+main = "src/index.js"
+compatibility_date = "2026-11-11"
+workers_dev = true
+
+[triggers]
+crons = ["*/30 * * * *"]
+
+[[kv_namespaces]]
+binding = "SNOWF_CACHE"
+id = "d9c11f531e7c45b382652cba89fe1bbe"
+
+[vars]
+# CORS is restricted to the real SnowF frontend origin (GitHub Pages).
+ALLOWED_ORIGINS = "https://emadewij-collab.github.io"
+OPEN_METEO_BASE = "https://api.open-meteo.com/v1/forecast"
+RATE_LIMIT_PER_MIN = "120"
+
+# Secrets (never committed) — needed only when authorized Snow-Forecast feeds
+# are obtained:
+#   wrangler secret put SNOWFORECAST_API_KEY
+# Optional vars:
+#   SNOWFORECAST_FEED_URL_TEMPLATE = "https://www.snow-forecast.com/.../{slug}..."
+#   SNOWFORECAST_AUTH_HEADER / SNOWFORECAST_AUTH_SCHEME

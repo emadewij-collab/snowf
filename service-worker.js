@@ -13,7 +13,7 @@
  *  - Weather API → NEVER intercepted; freshness is handled by the app's own
  *    cache layer, which flags stored data explicitly.
  */
-const VERSION = 'snowf-v6';
+const VERSION = 'snowf-v8';
 const STATIC_CACHE = `${VERSION}-static`;
 const CDN_CACHE = `${VERSION}-cdn`;
 
@@ -31,6 +31,7 @@ const PRECACHE = [
   './assets/resorts/shemshak.svg',
   './js/app.js',
   './js/config.js',
+  './js/api-config.js',
   './js/resorts.js',
   './js/api.js',
   './js/cache.js',
@@ -92,6 +93,10 @@ self.addEventListener('fetch', (event) => {
 
   // Never intercept the weather API — freshness is handled by the app.
   if (url.hostname === 'api.open-meteo.com') return;
+
+  // Never intercept the SnowF backend API (Cloudflare Worker, URL configured
+  // only in js/api-config.js): caching/freshness is handled by the app + worker.
+  if (url.hostname.endsWith('.workers.dev')) return;
 
   // Never intercept the Snow-Forecast widget: it is an independent third-party
   // source with its own caching/cookies and must not enter our offline cache.

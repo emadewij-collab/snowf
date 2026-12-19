@@ -836,7 +836,7 @@ describe('redesigned shell, styling and PWA', () => {
     ]) {
       assert.ok(sw.includes(`'${p}'`), `service worker missing ${p}`);
     }
-    assert.ok(sw.includes("snowf-v6"));
+    assert.ok(sw.includes("snowf-v8"));
   });
 
   it('manifest uses the redesign colours and keeps all icons', () => {

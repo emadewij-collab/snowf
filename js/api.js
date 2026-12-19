@@ -1,28 +1,30 @@
 /**
- * SnowF — Open-Meteo API client.
+ * SnowF — data access client.
  *
- *  - Single place where HTTP happens; single place where variable lists live.
- *  - Only requests variables supported by the free forecast endpoint.
- *  - In-flight deduplication: identical concurrent calls share one request.
- *  - Failures never throw uncaught to the UI: callers use allSettled-style
- *    handling and per-station failure is isolated.
+ * Production path: all weather requests go through the SnowF backend base URL
+ * configured in ONE place: js/api-config.js (`API_BASE_URL`). The client calls
+ * `GET /api/forecast/:slug` per resort (grouped, so two stations at the same
+ * resort share one request), caches each station series individually in the
+ * local cache, and paints each resort as soon as it lands.
  *
- *  CHUNKED MULTI-LOCATION REQUESTS:
- *  Open-Meteo accepts comma-separated coordinates and answers with an array
- *  of per-location payloads, but it computes them SERIALLY — one giant
- *  request for every station is the slowest option (see the measurement
- *  table in config.js). We therefore split the stations into small chunks
- *  (API.locationsPerRequest) and fire every chunk CONCURRENTLY.
+ * The worker returns the raw Open-Meteo series per station inside the
+ * standardized API response; this client feeds that series to the UNCHANGED
+ * frontend scoring engine. If the backend is unavailable, cached data is used
+ * (flagged stale) and failures never throw uncaught to the UI.
  *
- *  Multi-location responses were verified identical to the per-location
- *  responses: 117,888 numeric values compared, zero deviation.
+ * Legacy path: the original chunked Open-Meteo multi-location client is kept
+ * for raw coordinate callers / tests that do not carry a resort slug. The app
+ * always passes resort-tagged points, so the app itself never calls Open-Meteo
+ * directly.
  */
 
 import { APP, MODEL, API } from './config.js';
+import { API_BASE_URL } from './api-config.js';
 import { cacheGet, cacheSet } from './cache.js';
 import { gridInfo } from './weather.js';
 
 const BASE = 'https://api.open-meteo.com/v1/forecast';
+const WORKER_BASE = String(API_BASE_URL || '').replace(/\/+$/, '');
 
 // All supported by the free /v1/forecast endpoint (hourly + daily).
 //
@@ -94,6 +96,7 @@ const ROAD_HOURLY_VARS = [
 ];
 
 const inflight = new Map();
+const backendInflight = new Map();
 
 export function key(lat, lon, kind) {
   return `${kind}_${Number(lat).toFixed(4)}_${Number(lon).toFixed(4)}`;
@@ -137,7 +140,7 @@ async function fetchJson(url, timeoutMs = API.timeoutMs, retry = API.retries) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await fetch(url, { signal: ctrl.signal });
+      const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
       if (res.status === 429 || res.status >= 500) {
         lastErr = new Error(`HTTP ${res.status}`);
         clearTimeout(timer);
@@ -163,6 +166,140 @@ async function fetchJson(url, timeoutMs = API.timeoutMs, retry = API.retries) {
   throw lastErr;
 }
 
+// ---------------------------------------------------------------------------
+// Backend client (SnowF Cloudflare Worker)
+// ---------------------------------------------------------------------------
+async function fetchBackendResort(resort) {
+  const url = `${WORKER_BASE}/api/forecast/${encodeURIComponent(resort)}`;
+  if (backendInflight.has(url)) return backendInflight.get(url);
+  const p = (async () => {
+    const body = await fetchJson(url);
+    if (!body || body.ok !== true || !body.data) throw new Error('bad-backend-payload');
+    return body.data;
+  })();
+  backendInflight.set(url, p);
+  try {
+    return await p;
+  } finally {
+    backendInflight.delete(url);
+  }
+}
+
+function cacheSeries(lat, lon, kind, series, updatedAt) {
+  if (series && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))) {
+    cacheSet(key(lat, lon, kind), series, updatedAt);
+  }
+}
+
+async function getForecastsFromBackend(points, opts = {}) {
+  const { force = false, kind = 'wx', onChunk = null } = opts;
+  const out = new Array(points.length);
+  const missing = [];
+  points.forEach((p, i) => {
+    if (!force) {
+      const c = cacheGet(key(p.lat, p.lon, kind));
+      if (c.hit) {
+        out[i] = { data: c.data, updatedAt: c.updatedAt, stale: c.stale, fromCache: true, grid: gridInfo(c.data) };
+        return;
+      }
+    }
+    missing.push(i);
+  });
+  if (!missing.length) return out;
+
+  // One backend request per resort covers all its stations (and road).
+  const groups = new Map();
+  for (const i of missing) {
+    const r = points[i].resort;
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(i);
+  }
+
+  await Promise.all(
+    [...groups.entries()].map(async ([resort, idxs]) => {
+      let payload = null;
+      try {
+        payload = await fetchBackendResort(resort);
+      } catch {
+        payload = null;
+      }
+      const weather = payload && payload.weather ? payload.weather : null;
+      if (!weather || !Array.isArray(weather.stations)) {
+        for (const i of idxs) {
+          const p = points[i];
+          const c = cacheGet(key(p.lat, p.lon, kind));
+          out[i] = c.hit
+            ? { data: c.data, updatedAt: c.updatedAt, stale: true, fromCache: true, grid: gridInfo(c.data) }
+            : { error: true };
+        }
+        if (onChunk) {
+          try { onChunk(idxs, idxs.map((i) => out[i])); } catch { /* render failure must not break the load */ }
+        }
+        return;
+      }
+
+      const parsedAt = Date.parse(weather.updatedAt || '');
+      const updatedAt = Number.isFinite(parsedAt) ? parsedAt : 0;
+      const stale = Boolean(weather.isStale);
+
+      // Cache every series in the response so other stations/views (e.g. road)
+      // can reuse it without another request. Each series is cached per station.
+      for (const st of weather.stations) {
+        if (st && st.series) {
+          const lat = st.coordinates ? st.coordinates.lat : st.series.latitude;
+          const lon = st.coordinates ? st.coordinates.lon : st.series.longitude;
+          cacheSeries(lat, lon, 'wx', st.series, updatedAt);
+        }
+      }
+      if (weather.road && weather.road.series) {
+        const r = weather.road;
+        const lat = r.coordinates ? r.coordinates.lat : r.series.latitude;
+        const lon = r.coordinates ? r.coordinates.lon : r.series.longitude;
+        cacheSeries(lat, lon, 'road', r.series, updatedAt);
+      }
+
+      for (const i of idxs) {
+        const p = points[i];
+        let entry = null;
+        if (kind === 'road' || p.kind === 'road') {
+          if (weather.road && weather.road.series) {
+            entry = { data: weather.road.series, updatedAt, stale, fromCache: false, grid: gridInfo(weather.road.series) };
+          }
+        } else {
+          let series = null;
+          if (p.stationId) {
+            const st = weather.stations.find((s) => s.id === p.stationId);
+            if (st && st.series) series = st.series;
+          } else if (weather.stations.length === 1) {
+            series = weather.stations[0].series;
+          }
+          if (series) {
+            entry = { data: series, updatedAt, stale, fromCache: false, grid: gridInfo(series) };
+          }
+        }
+        if (!entry) {
+          const c = cacheGet(key(p.lat, p.lon, kind));
+          entry = c.hit
+            ? { data: c.data, updatedAt: c.updatedAt, stale: true, fromCache: true, grid: gridInfo(c.data) }
+            : { error: true };
+        } else {
+          cacheSet(key(p.lat, p.lon, kind), entry.data, updatedAt);
+        }
+        out[i] = entry;
+      }
+      if (onChunk) {
+        try {
+          onChunk(idxs, idxs.map((i) => out[i]));
+        } catch { /* a render failure must not break the load */ }
+      }
+    })
+  );
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Legacy raw-coordinate client (not used by the app; kept for raw callers/tests)
+// ---------------------------------------------------------------------------
 /** Build a multi-location forecast URL. */
 function buildUrl(points, hourly, daily, days) {
   const params = new URLSearchParams({
@@ -177,23 +314,7 @@ function buildUrl(points, hourly, daily, days) {
   return `${BASE}?${params.toString()}`;
 }
 
-/**
- * Fetch several locations.
- *
- * The request is split into chunks of API.locationsPerRequest locations, and
- * all chunks are fired CONCURRENTLY. One giant multi-location request is the
- * slowest option by far (the server computes the locations serially inside
- * the request) — see the measurement table in config.js.
- *
- * @param {Array<{id?:string, lat:number, lon:number}>} points
- * @param {object} opts { force, kind, hourly, daily, days, onChunk }
- *   onChunk(indexes, entries) is called as soon as a chunk lands, with the
- *   result entries for that chunk, so the UI can paint without waiting for
- *   the slowest chunk.
- * @returns {Promise<Array<{ data, updatedAt, stale, fromCache, grid, error }>>}
- *   — same order and length as `points`.
- */
-export async function getForecasts(points, opts = {}) {
+async function getForecastsDirect(points, opts = {}) {
   const {
     force = false,
     kind = 'wx',
@@ -281,7 +402,27 @@ export async function getForecasts(points, opts = {}) {
   return out;
 }
 
-/** Smaller query for road/access weather estimates (all roads in one request). */
+/**
+ * Fetch several locations.
+ *
+ * Points tagged with a `resort` slug go through the SnowF backend
+ * (API_BASE_URL → GET /api/forecast/:slug); raw coordinate points fall back to
+ * the legacy chunked Open-Meteo client. Returns the same entry shape:
+ *   { data, updatedAt, stale, fromCache, grid, error }
+ * Same order and length as `points`.
+ */
+export async function getForecasts(points, opts = {}) {
+  if (
+    Array.isArray(points) && points.length &&
+    WORKER_BASE &&
+    points.every((p) => p && typeof p.resort === 'string' && p.resort.length > 0)
+  ) {
+    return getForecastsFromBackend(points, opts);
+  }
+  return getForecastsDirect(points, opts);
+}
+
+/** Smaller query for road/access weather estimates (all roads in one call). */
 export function getRoadForecasts(roads, { force = false } = {}) {
   return getForecasts(roads, {
     force,
@@ -300,8 +441,12 @@ export function apiErrorMessage(err = null) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return 'به اینترنت متصل نیستی — آخرین داده ذخیره‌شده نمایش داده می‌شود.';
   }
-  if (err && /HTTP 429/.test(String(err.message || err))) {
-    return 'درخواست‌های زیادی به سرویس هواشناسی ارسال شد — چند لحظه بعد دوباره تلاش کن.';
+  const msg = err ? String(err.message || err) : '';
+  if (/HTTP 429/.test(msg)) {
+    return 'درخواست‌های زیادی به سرویس داده ارسال شد — چند لحظه بعد دوباره تلاش کن.';
+  }
+  if (WORKER_BASE) {
+    return 'سرویس پشتیبان موقتاً در دسترس نیست؛ داده‌های ذخیره‌شده (در صورت وجود) نمایش داده می‌شوند.';
   }
   return 'دریافت اطلاعات هواشناسی ناموفق بود.';
 }
