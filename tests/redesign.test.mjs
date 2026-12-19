@@ -601,10 +601,11 @@ describe('polished, smaller resort imagery', () => {
   const css = read('css/components.css');
 
   it('shrinks resort thumbnails, best-pick media and detail hero', () => {
-    assert.ok(/\.resort-thumb\s*\{[^}]*width:\s*62px;[^}]*height:\s*44px;/s.test(css));
+    assert.ok(/\.resort-thumb\s*\{[^}]*width:\s*92px;[^}]*height:\s*52px;/s.test(css));
     assert.ok(/\.best-pick-media\s*\{[^}]*max-height:\s*155px;/s.test(css));
     assert.ok(/\.best-pick-media\s*\{[^}]*max-width:\s*220px;/s.test(css));
-    assert.ok(/\.detail-hero-media\s*\{[^}]*max-height:\s*180px;/s.test(css));
+    assert.ok(/\.detail-hero-media\s*\{[^}]*aspect-ratio:\s*5 \/ 2;/s.test(css));
+    assert.ok(/\.detail-hero-media\s*\{[^}]*max-height:\s*180px;/s.test(css) === false, 'hero media must keep its full illustration ratio');
     assert.ok(!/min-height:\s*280px/.test(css), 'the old oversized hero must be gone');
   });
 
@@ -840,7 +841,7 @@ describe('redesigned shell, styling and PWA', () => {
     ]) {
       assert.ok(sw.includes(`'${p}'`), `service worker missing ${p}`);
     }
-    assert.ok(sw.includes("snowf-v10"));
+    assert.ok(sw.includes("snowf-v11"));
   });
 
   it('manifest uses the redesign colours and keeps all icons', () => {
