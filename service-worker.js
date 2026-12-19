@@ -13,7 +13,7 @@
  *  - Weather API → NEVER intercepted; freshness is handled by the app's own
  *    cache layer, which flags stored data explicitly.
  */
-const VERSION = 'snowf-v11';
+const VERSION = 'snowf-v12';
 const STATIC_CACHE = `${VERSION}-static`;
 const CDN_CACHE = `${VERSION}-cdn`;
 
@@ -29,6 +29,10 @@ const PRECACHE = [
   './assets/resorts/dizin.png',
   './assets/resorts/darbandsar.png',
   './assets/resorts/shemshak.png',
+  './assets/resorts/tochal-thumb.png',
+  './assets/resorts/dizin-thumb.png',
+  './assets/resorts/darbandsar-thumb.png',
+  './assets/resorts/shemshak-thumb.png',
   './js/app.js',
   './js/config.js',
   './js/api-config.js',
@@ -60,9 +64,16 @@ self.addEventListener('install', (event) => {
       // `cache: 'reload'` bypasses the HTTP cache: the precache must hold the
       // files that are on the server RIGHT NOW, not whatever the browser
       // happens to have cached (GitHub Pages sends max-age=600).
-      .then((cache) => cache.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' }))))
+      //
+      // Precache each file independently: on a flaky mobile connection a
+      // single failed request must never abort the whole install (which used
+      // to leave the previous worker controlling an outdated shell/JS whose
+      // image paths could 404). Missing entries are filled on first fetch.
+      .then((cache) => Promise.allSettled(
+        PRECACHE.map((u) => cache.add(new Request(u, { cache: 'reload' })))
+      ))
+      // Always activate the new version, even after an incomplete precache.
       .then(() => self.skipWaiting())
-      .catch(() => {})
   );
 });
 

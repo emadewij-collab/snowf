@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="تصویر شماتیک کوهستان دیزین">
+  <rect width="640" height="360" fill="#dff1fa"/>
+  <circle cx="114" cy="70" r="32" fill="#f7e2a3"/>
+  <g fill="#ffffff" opacity="0.92">
+    <path d="M430 78 q20 -16 42 -4 q16 -14 38 -2 q20 -4 24 12 l0 8 l-116 0 q-6 -6 12 -14 z"/>
+    <path d="M208 56 q16 -12 34 -2 q14 -10 30 0 q12 2 12 12 l-84 0 q-6 -6 8 -10 z"/>
+    <path d="M300 120 q14 -10 30 -2 q12 -8 26 0 q10 2 10 10 l-70 0 q-4 -6 4 -8 z" opacity="0.85"/>
+  </g>
+  <path d="M0 360 L0 252 L80 224 L160 210 L240 186 L300 160 L368 182 L440 172 L508 164 L576 186 L640 174 L640 360 Z" fill="#a9d8ef"/>
+  <path d="M300 160 L344 214 L318 202 L300 226 L278 198 L258 206 Z" fill="#ffffff"/>
+  <path d="M508 164 L542 210 L520 200 L506 222 L486 198 L470 206 Z" fill="#ffffff"/>
+  <path d="M0 360 L0 282 L110 256 L230 268 L350 246 L470 262 L560 248 L640 268 L640 360 Z" fill="#86c6e3"/>
+  <path d="M350 246 L384 288 L362 278 L348 300 L328 276 L312 284 Z" fill="#ffffff"/>
+  <path d="M0 360 L0 304 C100 286 200 290 300 316 C410 344 530 306 640 294 L640 360 Z" fill="#f4fbff"/>
+  <path d="M0 360 L0 338 C124 318 240 340 360 350 C478 360 566 340 640 342 L640 360 Z" fill="#16456d"/>
+  <path d="M0 360 L0 350 C150 340 330 358 512 350 L640 352 L640 360 Z" fill="#0b2b47"/>
+  <g stroke="#b7dff0" stroke-width="3" fill="none" opacity="0.85" stroke-linecap="round">
+    <path d="M46 312 C100 304 150 318 212 310"/>
+    <path d="M52 324 C106 316 156 330 216 322"/>
+  </g>
+  <g stroke="#b4532a" stroke-width="3">
+    <path d="M250 328 L250 310"/>
+    <path d="M285 330 L285 312"/>
+    <path d="M320 332 L320 314"/>
+  </g>
+  <circle cx="250" cy="307" r="3.5" fill="#b4532a"/>
+  <circle cx="285" cy="309" r="3.5" fill="#b4532a"/>
+  <circle cx="320" cy="311" r="3.5" fill="#b4532a"/>
+  <path d="M150 286 L280 182" stroke="#0b2b47" stroke-width="2" opacity="0.55"/>
+  <path d="M210 234 L210 266 M202 240 L218 240" stroke="#0b2b47" stroke-width="2.5" opacity="0.6"/>
+  <circle cx="205" cy="237" r="2.5" fill="#b4532a"/>
+  <circle cx="215" cy="237" r="2.5" fill="#b4532a"/>
+  <path d="M192 253 L192 259" stroke="#0b2b47" stroke-width="2"/>
+  <rect x="189" y="259" width="4" height="11" fill="#16456d"/>
+  <rect x="189" y="270" width="16" height="4" rx="1" fill="#16456d"/>
+  <path d="M238 215 L238 221" stroke="#0b2b47" stroke-width="2"/>
+  <rect x="235" y="221" width="4" height="11" fill="#16456d"/>
+  <rect x="235" y="232" width="16" height="4" rx="1" fill="#16456d"/>
+  <g>
+    <rect x="430" y="262" width="44" height="60" fill="#ffffff"/>
+    <rect x="428" y="257" width="48" height="5" fill="#16456d"/>
+    <path d="M470 257 L470 245" stroke="#16456d" stroke-width="2"/>
+    <circle cx="470" cy="243" r="2.5" fill="#b4532a"/>
+    <g fill="#16456d">
+      <rect x="437" y="270" width="6" height="8"/>
+      <rect x="451" y="270" width="6" height="8"/>
+      <rect x="465" y="270" width="6" height="8"/>
+      <rect x="437" y="284" width="6" height="8"/>
+      <rect x="451" y="284" width="6" height="8"/>
+      <rect x="465" y="284" width="6" height="8"/>
+      <rect x="437" y="298" width="6" height="8"/>
+      <rect x="465" y="298" width="6" height="8"/>
+    </g>
+    <rect x="449" y="304" width="12" height="18" fill="#f4d47c"/>
+    <rect x="484" y="282" width="34" height="42" fill="#ffffff"/>
+    <rect x="482" y="277" width="38" height="5" fill="#16456d"/>
+    <g fill="#16456d">
+      <rect x="490" y="290" width="6" height="7"/>
+      <rect x="502" y="290" width="6" height="7"/>
+      <rect x="490" y="301" width="6" height="7"/>
+      <rect x="502" y="301" width="6" height="7"/>
+    </g>
+    <rect x="496" y="312" width="10" height="12" fill="#f4d47c"/>
+  </g>
+  <g>
+    <path d="M16 344 L26 318 L36 344 Z" fill="#1c5d5a"/>
+    <path d="M534 346 L544 322 L554 346 Z" fill="#23705f"/>
+    <path d="M560 344 L572 316 L584 344 Z" fill="#14484a"/>
+    <path d="M596 346 L606 322 L616 346 Z" fill="#1c5d5a"/>
+    <path d="M620 348 L630 330 L640 348 Z" fill="#23705f"/>
+  </g>
+</svg>

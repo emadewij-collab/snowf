@@ -620,7 +620,18 @@ describe('polished, smaller resort imagery', () => {
       assert.equal(width, 960, `${id}.png should be web-sized at 960px wide`);
       assert.ok(height >= 300 && height <= 600, `${id}.png has unexpected height ${height}`);
       assert.ok(buf.length <= 600 * 1024, `${id}.png is too heavy (${buf.length} bytes)`);
-      assert.ok(!existsSync(join(ROOT, `assets/resorts/${id}.svg`)), `old ${id}.svg should be removed`);
+      const thumbFile = join(ROOT, `assets/resorts/${id}-thumb.png`);
+      assert.ok(existsSync(thumbFile), `missing ${id}-thumb.png`);
+      const thumb = readFileSync(thumbFile);
+      assert.deepEqual([...thumb.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      assert.equal(thumb.readUInt32BE(16), 320, `${id}-thumb.png should be 320px wide`);
+      assert.ok(thumb.readUInt32BE(20) >= 80 && thumb.readUInt32BE(20) <= 200);
+      assert.ok(thumb.length <= 100 * 1024, `${id}-thumb.png is too heavy (${thumb.length} bytes)`);
+      // Legacy SVG scenes stay deployed as a fallback for clients running an
+      // older cached JS module (before the PNG switch) until their worker updates.
+      const legacy = read(`assets/resorts/${id}.svg`);
+      assert.ok(legacy.startsWith('<svg'), `${id}.svg fallback is missing or invalid`);
+      assert.ok(!/<script|<image|href="https?:/i.test(legacy), `${id}.svg fallback must stay self-contained`);
     }
   });
 });
@@ -838,10 +849,14 @@ describe('redesigned shell, styling and PWA', () => {
       './js/resort-analysis.js', './js/decision.js', './js/router.js', './js/views.js',
       './assets/resorts/tochal.png', './assets/resorts/dizin.png',
       './assets/resorts/darbandsar.png', './assets/resorts/shemshak.png',
+      './assets/resorts/tochal-thumb.png', './assets/resorts/dizin-thumb.png',
+      './assets/resorts/darbandsar-thumb.png', './assets/resorts/shemshak-thumb.png',
     ]) {
       assert.ok(sw.includes(`'${p}'`), `service worker missing ${p}`);
     }
-    assert.ok(sw.includes("snowf-v11"));
+    assert.ok(sw.includes("snowf-v12"));
+    assert.ok(sw.includes('Promise.allSettled'), 'precache must tolerate a failed asset on mobile');
+    assert.ok(sw.includes('self.skipWaiting()'), 'new worker must activate without waiting for all tabs to close');
   });
 
   it('manifest uses the redesign colours and keeps all icons', () => {

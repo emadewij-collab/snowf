@@ -220,10 +220,13 @@ export function renderBestPickCard(model = {}) {
 // ---------------------------------------------------------------- home / resorts list cards
 function resortCard(card, { favorites = [] } = {}) {
   const c = card;
+  // List thumbnails are only 92px wide; serve a web-sized PNG instead of the
+  // full 960px illustration so mobile pages stay light.
+  const thumb = c.image ? c.image.replace(/\.png(\?.*)?$/, '-thumb.png$1') : '';
   return `<article class="card resort-card status-edge-${esc(c.status.id)}" data-resort-card="${esc(c.resortId)}">
     <div class="resort-card-head">
       <a class="resort-thumb" href="${resortHref(c.resortId)}" aria-hidden="true" tabindex="-1">
-        ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy" decoding="async" width="96" height="56">` : ''}
+        ${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" decoding="async" width="96" height="56">` : ''}
       </a>
       <div class="resort-card-title">
         <h3><a href="${resortHref(c.resortId)}">${esc(c.nameFa)}</a></h3>
