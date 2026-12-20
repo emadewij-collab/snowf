@@ -9,7 +9,7 @@
  * What is NEVER stored:
  *   - raw IP addresses, user agents, cookies, full URLs or query strings
  *
- * The bitset is seeded with HMAC-like SHA-256 of (secret salt + IP + UA), so
+ * The bitset is seeded with salted SHA-256 of (secret salt + IP + UA), so
  * the same visitor maps to the same bits across days without storing any
  * identifier. Estimates are approximate by design.
  */
@@ -150,12 +150,9 @@ function countryFromRequest(request) {
   return /^[A-Z]{2}$/.test(code) ? code : 'unknown';
 }
 
-function emptyBitset() {
-  return bytesToBase64(new Uint8Array(BITSET_BYTES));
-}
-
 function normalizeNumMap(value) {
-  const out = {};
+  // Null-prototype maps keep hostnames like "__proto__" as ordinary keys.
+  const out = Object.create(null);
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     for (const [k, v] of Object.entries(value)) {
       const n = Number(v);
@@ -235,11 +232,11 @@ function mergeCounts(target, source, factor = 1) {
 function aggregate(docs) {
   const totals = {
     views: 0,
-    pages: {},
-    resorts: {},
-    referrers: {},
-    devices: {},
-    countries: {},
+    pages: Object.create(null),
+    resorts: Object.create(null),
+    referrers: Object.create(null),
+    devices: Object.create(null),
+    countries: Object.create(null),
     hours: new Array(24).fill(0),
     activeDays: 0,
   };

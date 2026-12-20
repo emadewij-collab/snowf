@@ -855,7 +855,7 @@ describe('redesigned shell, styling and PWA', () => {
     ]) {
       assert.ok(sw.includes(`'${p}'`), `service worker missing ${p}`);
     }
-    assert.ok(sw.includes("snowf-v13"));
+    assert.ok(sw.includes("snowf-v14"));
     assert.ok(sw.includes('Promise.allSettled'), 'precache must tolerate a failed asset on mobile');
     assert.ok(sw.includes('self.skipWaiting()'), 'new worker must activate without waiting for all tabs to close');
   });

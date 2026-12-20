@@ -40,7 +40,18 @@ import { parseRoute, routeToHash, navSectionFor } from './router.js';
 import * as Views from './views.js';
 import { renderHourlyChart, ensureChart, destroyHourlyChart } from './charts.js';
 import * as UI from './ui.js';
-import { trackPageView } from './analytics.js';
+
+/**
+ * Analytics is loaded dynamically so a missing or failed analytics module can
+ * never block the app's own module graph or boot.
+ */
+function trackRouteView(route) {
+  import('./analytics.js')
+    .then((mod) => {
+      if (mod && typeof mod.trackPageView === 'function') mod.trackPageView(route);
+    })
+    .catch(() => {});
+}
 
 // ---------------------------------------------------------------- state
 const S = {
@@ -104,7 +115,7 @@ async function boot() {
     try { history.replaceState(null, '', routeToHash(S.route)); } catch { /* ignore */ }
   }
   applyRouteState(S.route);
-  trackPageView(S.route);
+  trackRouteView(S.route);
 
   startClock();
   bindEvents();
@@ -377,7 +388,7 @@ function onRouteChange() {
   }
   S.route = next;
   applyRouteState(S.route);
-  trackPageView(S.route);
+  trackRouteView(S.route);
   renderAll();
   if (S.route.name === 'resort') loadRoad(S.resort);
   if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);

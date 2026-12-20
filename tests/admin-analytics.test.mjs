@@ -7,15 +7,17 @@
  */
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 
 import { handleRequest } from '../worker/src/index.js';
 import { resetRateLimiter } from '../worker/src/utils/rate-limit.js';
-import { resetAdminLoginLimiter } from '../worker/src/services/admin-auth.js';
+import { resetAdminLoginLimiter, adminPath } from '../worker/src/services/admin-auth.js';
 import {
   bytesToBase64, base64ToBytes, normalizeTrackedPath, normalizeReferrer,
-  recordPageView, buildAnalyticsStats, tehranDateKey, estimateUniques,
+  normalizeDayDoc, recordPageView, buildAnalyticsStats, tehranDateKey, estimateUniques,
 } from '../worker/src/services/analytics.js';
-import { pageKeyFromRoute } from '../js/analytics.js';
+import { pageKeyFromRoute, safeReferrerOrigin } from '../js/analytics.js';
 
 const PROD_ORIGIN = 'https://emadewij-collab.github.io';
 const ADMIN_BASE = '/ops-secret-path-987';
@@ -111,6 +113,27 @@ describe('analytics helpers', () => {
     assert.equal(pageKeyFromRoute({ name: 'forecast', resortId: 'tochal' }), 'forecast');
     assert.equal(pageKeyFromRoute({ name: 'about' }), 'about');
     assert.equal(pageKeyFromRoute({ name: 'weird' }), 'home');
+  });
+
+  it('sends only the referrer origin, never path or query', () => {
+    assert.equal(safeReferrerOrigin('https://www.google.com/search?q=secret#x'), 'https://www.google.com');
+    assert.equal(safeReferrerOrigin('http://example.org:8080/a/b?token=1'), 'http://example.org:8080');
+    assert.equal(safeReferrerOrigin('javascript:alert(1)'), '');
+    assert.equal(safeReferrerOrigin('not a url'), '');
+    assert.equal(safeReferrerOrigin(''), '');
+    assert.equal(safeReferrerOrigin(null), '');
+  });
+
+  it('loads the analytics module lazily so it cannot block app boot', () => {
+    const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+    assert.ok(app.includes("import('./analytics.js')"), 'analytics must be loaded dynamically');
+    assert.ok(!/^import\s+[^;]*analytics\.js/m.test(app), 'no static analytics import may remain');
+  });
+
+  it('keeps special hostname keys as ordinary referrer counters', () => {
+    const doc = normalizeDayDoc(JSON.parse('{"referrers":{"__proto__":2,"constructor":1}}'), '2026-12-16');
+    assert.equal(doc.referrers['__proto__'], 2);
+    assert.equal(doc.referrers.constructor, 1);
   });
 
   it('uses Asia/Tehran dates and hours', () => {
@@ -241,6 +264,20 @@ describe('POST /api/track (anonymous aggregate analytics)', () => {
 });
 
 describe('private admin console', () => {
+  it('rejects reserved or malformed ADMIN_PATH values', async () => {
+    assert.equal(adminPath({ ADMIN_PATH: '/api/health' }), null);
+    assert.equal(adminPath({ ADMIN_PATH: '/api' }), null);
+    assert.equal(adminPath({ ADMIN_PATH: '/ops secret' }), null);
+    assert.equal(adminPath({ ADMIN_PATH: '/ops?x=1' }), null);
+    assert.equal(adminPath({ ADMIN_PATH: '/ops/secret/' }), '/ops/secret');
+    assert.equal(adminPath({ ADMIN_PATH: 'ops-secret' }), '/ops-secret');
+    // A misconfigured reserved path must not shadow public endpoints.
+    const shadow = makeEnv({ ADMIN_PATH: '/api/health' });
+    const health = await call(shadow, '/api/health');
+    assert.equal(health.res.status, 200);
+    assert.equal(health.text.includes('کنسول مدیریت'), false);
+  });
+
   it('serves the console only at ADMIN_PATH with noindex + CSP, and 404 otherwise', async () => {
     const env = makeEnv();
     const page = await call(env, env.ADMIN_PATH);
@@ -249,12 +286,17 @@ describe('private admin console', () => {
     assert.match(page.res.headers.get('Cache-Control'), /no-store/);
     assert.match(page.res.headers.get('X-Robots-Tag'), /noindex/);
     assert.equal(page.res.headers.get('X-Frame-Options'), 'DENY');
+    assert.equal(page.res.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
     const csp = page.res.headers.get('Content-Security-Policy');
     assert.match(csp, /default-src 'none'/);
     assert.match(csp, /script-src 'nonce-[A-Za-z0-9_-]+'/);
     assert.ok(page.text.includes('کنسول مدیریت برف‌کو'));
     assert.ok(page.text.includes('noindex'));
     assert.equal(page.text.includes('test-admin-token-123'), false);
+
+    // Inline console script must remain syntactically valid.
+    const script = page.text.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+    assert.doesNotThrow(() => new vm.Script(script));
 
     const wrong = await call(env, '/admin');
     assert.equal(wrong.res.status, 404);
@@ -295,6 +337,7 @@ describe('private admin console', () => {
     assert.equal(stats.res.status, 200);
     assert.equal(stats.body.ok, true);
     assert.equal(stats.body.data.system.worker.name, 'snowf-api');
+    assert.equal(stats.body.data.system.kv.bound, true);
     assert.equal(stats.body.data.privacy.rawIpStored, false);
     assert.equal(stats.body.data.system.sources.length, 2);
 

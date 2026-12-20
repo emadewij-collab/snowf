@@ -18,7 +18,7 @@ export function applyCors(headers, request, env) {
   headers.set('Vary', 'Origin');
   if (isOriginAllowed(origin, env)) {
     headers.set('Access-Control-Allow-Origin', origin);
-    headers.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     headers.set('Access-Control-Allow-Headers', 'Content-Type');
     headers.set('Access-Control-Max-Age', '86400');
   }

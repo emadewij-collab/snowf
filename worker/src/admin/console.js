@@ -207,11 +207,11 @@ input[type="password"]:focus { outline: 3px solid rgba(22, 69, 109, 0.2); border
         <div id="sources"></div>
         <div class="note">
           آمار به‌صورت تجمیعی و بدون ذخیره‌ی IP خام، User-Agent یا کوکی تحلیلی نگهداری می‌شود.
-          بازدیدکننده‌ی یکتا تقریبی است و نگهداری داده‌ها ۹۰ روز است. این صفحه در سایت عمومی لینک نشده و فقط از مسیر خصوصی Worker باز می‌شود.
+          بازدیدکننده‌ی یکتا تقریبی است و نگهداری داده‌ها <span id="retention-note">۹۰</span> روز است. این صفحه در سایت عمومی لینک نشده و فقط از مسیر خصوصی Worker باز می‌شود.
         </div>
         <div class="pill-row" style="margin-top:10px">
-          <span class="pill">منطقه زمانی: Asia/Tehran</span>
-          <span class="pill">نگهداری: ۹۰ روز</span>
+          <span class="pill">منطقه زمانی: <span id="tz-pill">Asia/Tehran</span></span>
+          <span class="pill">نگهداری: <span id="retention-pill">۹۰</span> روز</span>
           <span class="pill">KV: SNOWF_CACHE</span>
         </div>
       </section>
@@ -433,6 +433,10 @@ input[type="password"]:focus { outline: 3px solid rgba(22, 69, 109, 0.2); border
     renderList('countries-list', data.countries, function (it) { return COUNTRY_LABELS[it.code] || it.code || 'نامشخص'; }, 'داده‌ای ثبت نشده است.');
     renderHours(data.hours);
     renderSources(data);
+    var retention = faNum(Number(data.retentionDays) || 90);
+    if ($('retention-note')) $('retention-note').textContent = retention;
+    if ($('retention-pill')) $('retention-pill').textContent = retention;
+    if ($('tz-pill')) $('tz-pill').textContent = String(data.timezone || 'Asia/Tehran');
     $('updated').textContent = 'آخرین به‌روزرسانی: ' + fmtDateTime(data.generatedAt);
   }
 

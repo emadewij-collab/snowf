@@ -534,7 +534,7 @@ describe('security: CORS, rate limiting, errors, headers', () => {
     const preflightGood = await handleRequest(req('/api/forecast/dizin', { method: 'OPTIONS', origin: PROD_ORIGIN }), env, {});
     assert.equal(preflightGood.status, 204);
     assert.equal(preflightGood.headers.get('Access-Control-Allow-Origin'), PROD_ORIGIN);
-    assert.equal(preflightGood.headers.get('Access-Control-Allow-Methods'), 'GET, OPTIONS');
+    assert.equal(preflightGood.headers.get('Access-Control-Allow-Methods'), 'GET, POST, OPTIONS');
 
     const preflightBad = await handleRequest(req('/api/forecast/dizin', { method: 'OPTIONS', origin: 'https://evil.example' }), env, {});
     assert.equal(preflightBad.status, 403);

@@ -1,6 +1,6 @@
 {
   "name": "snowf",
-  "version": "3.9.0",
+  "version": "3.9.1",
   "description": "SnowF — Ski Decision Assistant for Iranian ski resorts (static frontend + Cloudflare Worker backend)",
   "type": "module",
   "private": true,

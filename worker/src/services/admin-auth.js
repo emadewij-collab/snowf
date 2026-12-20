@@ -61,7 +61,12 @@ export function adminPath(env) {
   if (!raw || raw.length > 200) return null;
   let p = raw.startsWith('/') ? raw : `/${raw}`;
   if (p.length > 1) p = p.replace(/\/+$/, '');
-  return p.length >= 2 ? p : null;
+  if (p.length < 2) return null;
+  // Only plain URL-safe path segments; no query/hash/encoded tricks.
+  if (!/^\/[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*$/.test(p)) return null;
+  // Never let a misconfigured secret path shadow the public API.
+  if (p === '/api' || p.startsWith('/api/')) return null;
+  return p;
 }
 
 export function isAdminPagePath(pathname, env) {

@@ -7,7 +7,7 @@
 
 export const WORKER = {
   name: 'snowf-api',
-  version: '1.1.0',
+  version: '1.1.1',
 };
 
 export const CACHE = {

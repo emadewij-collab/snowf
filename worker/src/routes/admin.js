@@ -2,22 +2,21 @@
  * Private admin console routes (served by the Worker, never linked publicly).
  *
  *   GET  <ADMIN_PATH>        — self-contained HTML console (login + dashboard)
- *   POST /api/admin/login    — exchange ADMIN_TOKEN for an HttpOnly session cookie
- *   POST /api/admin/logout   — clear the session cookie
- *   GET  /api/admin/stats    — aggregate analytics + source status (auth required)
+ *   POST <ADMIN_PATH>/login  — exchange ADMIN_TOKEN for an HttpOnly session cookie
+ *   POST <ADMIN_PATH>/logout — clear the session cookie
+ *   GET  <ADMIN_PATH>/stats  — aggregate analytics + source status (auth required)
  *
  * Every route returns 404 when the admin secrets are not configured, and the
  * HTML path itself is secret (ADMIN_PATH). Data endpoints additionally require
  * a valid signed session cookie or Authorization: Bearer <ADMIN_TOKEN>.
  */
 
-import { ANALYTICS } from '../config.js';
+import { ADMIN, ANALYTICS, WORKER } from '../config.js';
 import { ApiError } from '../utils/errors.js';
 import { isOriginAllowed, success, failure } from '../utils/response.js';
 import { adminPath, verifyAdminToken, createSessionCookie, clearSessionCookie, isAdminAuthenticated, checkAdminLoginLimit } from '../services/admin-auth.js';
 import { buildAnalyticsStats } from '../services/analytics.js';
 import { buildSources } from '../services/sources.js';
-import { WORKER } from '../config.js';
 import { renderAdminConsole } from '../admin/console.js';
 
 function configured(env) {
@@ -44,6 +43,7 @@ export async function adminPageRoute({ env, request }) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Referrer-Policy', 'no-referrer');
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
   headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   headers.set(
@@ -87,7 +87,7 @@ export async function adminLoginRoute({ env, request, url, now }) {
 
   const cookie = await createSessionCookie(env, now);
   return success(
-    { authenticated: true, expiresAt: new Date(now + 7 * 24 * 60 * 60 * 1000).toISOString() },
+    { authenticated: true, expiresAt: new Date(now + ADMIN.sessionTtlSec * 1000).toISOString() },
     { request, env, headers: { 'Set-Cookie': cookie } }
   );
 }
@@ -121,7 +121,7 @@ export async function adminStatsRoute({ env, request, now }) {
       ...stats,
       system: {
         worker: { name: WORKER.name, version: WORKER.version },
-        kv: { bound: true },
+        kv: { bound: Boolean(env && env.SNOWF_CACHE && typeof env.SNOWF_CACHE.get === 'function') },
         sources: sources.map((s) => ({
           id: s.id,
           name: s.name,

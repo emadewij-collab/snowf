@@ -2,11 +2,16 @@
  * SnowF independent backend — Cloudflare Worker entry point.
  *
  * Routes:
- *   GET /api/health
- *   GET /api/resorts
- *   GET /api/resort/:slug
- *   GET /api/forecast/:slug
- *   GET /api/sources
+ *   GET  /api/health
+ *   GET  /api/resorts
+ *   GET  /api/resort/:slug
+ *   GET  /api/forecast/:slug
+ *   GET  /api/sources
+ *   POST /api/track
+ *   GET  <ADMIN_PATH>              (private console; 404 unless configured)
+ *   POST <ADMIN_PATH>/login
+ *   POST <ADMIN_PATH>/logout
+ *   GET  <ADMIN_PATH>/stats        (auth required)
  *
  * Stores weather data in KV (binding SNOWF_CACHE) with per-source TTLs and a
  * scheduled refresh via Cron Triggers. Existing SnowF scoring logic remains in
@@ -98,7 +103,7 @@ export async function handleRequest(request, env = {}, ctx = {}, overrides = {})
     const origin = request.headers.get('Origin');
     if (origin && isOriginAllowed(origin, env)) {
       headers.set('Access-Control-Allow-Origin', origin);
-      headers.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+      headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
       headers.set('Access-Control-Allow-Headers', 'Content-Type');
       headers.set('Access-Control-Max-Age', '86400');
       headers.set('Vary', 'Origin');
