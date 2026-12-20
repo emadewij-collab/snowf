@@ -4,6 +4,7 @@ node_modules/
 .env
 .env.*
 .dev.vars
+.admin-console.local.txt
 **/.wrangler/
 Thumbs.db
 .vscode/

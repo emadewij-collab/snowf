@@ -847,6 +847,7 @@ describe('redesigned shell, styling and PWA', () => {
     const sw = read('service-worker.js');
     for (const p of [
       './js/resort-analysis.js', './js/decision.js', './js/router.js', './js/views.js',
+      './js/analytics.js',
       './assets/resorts/tochal.png', './assets/resorts/dizin.png',
       './assets/resorts/darbandsar.png', './assets/resorts/shemshak.png',
       './assets/resorts/tochal-thumb.png', './assets/resorts/dizin-thumb.png',
@@ -854,7 +855,7 @@ describe('redesigned shell, styling and PWA', () => {
     ]) {
       assert.ok(sw.includes(`'${p}'`), `service worker missing ${p}`);
     }
-    assert.ok(sw.includes("snowf-v12"));
+    assert.ok(sw.includes("snowf-v13"));
     assert.ok(sw.includes('Promise.allSettled'), 'precache must tolerate a failed asset on mobile');
     assert.ok(sw.includes('self.skipWaiting()'), 'new worker must activate without waiting for all tabs to close');
   });

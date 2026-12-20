@@ -40,6 +40,7 @@ import { parseRoute, routeToHash, navSectionFor } from './router.js';
 import * as Views from './views.js';
 import { renderHourlyChart, ensureChart, destroyHourlyChart } from './charts.js';
 import * as UI from './ui.js';
+import { trackPageView } from './analytics.js';
 
 // ---------------------------------------------------------------- state
 const S = {
@@ -103,6 +104,7 @@ async function boot() {
     try { history.replaceState(null, '', routeToHash(S.route)); } catch { /* ignore */ }
   }
   applyRouteState(S.route);
+  trackPageView(S.route);
 
   startClock();
   bindEvents();
@@ -375,6 +377,7 @@ function onRouteChange() {
   }
   S.route = next;
   applyRouteState(S.route);
+  trackPageView(S.route);
   renderAll();
   if (S.route.name === 'resort') loadRoad(S.resort);
   if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);

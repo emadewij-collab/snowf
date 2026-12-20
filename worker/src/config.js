@@ -7,7 +7,7 @@
 
 export const WORKER = {
   name: 'snowf-api',
-  version: '1.0.0',
+  version: '1.1.0',
 };
 
 export const CACHE = {
@@ -114,4 +114,21 @@ export const KV_KEYS = {
   snowForecast: (slug) => `snowforecast:${slug}`,
   openMeteoStatus: (slug) => `source:status:open-meteo:${slug}`,
   snowForecastStatus: () => 'source:status:snow-forecast',
+  analyticsDay: (date) => `analytics:day:${date}`,
+};
+
+export const ANALYTICS = {
+  retentionDays: 90,
+  bitsetBytes: 512,
+  // Only the stable frontend page keys below are counted; arbitrary strings
+  // (e.g. query payloads or spam) are rejected server-side.
+  pages: ['home', 'resorts', 'compare', 'forecast', 'about'],
+  maxBodyChars: 4096,
+};
+
+export const ADMIN = {
+  cookieName: 'snowf_admin',
+  sessionTtlSec: 7 * 24 * 60 * 60,
+  loginMaxAttempts: 10,
+  loginWindowMs: 5 * 60 * 1000,
 };

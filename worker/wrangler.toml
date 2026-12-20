@@ -16,9 +16,11 @@ ALLOWED_ORIGINS = "https://emadewij-collab.github.io"
 OPEN_METEO_BASE = "https://api.open-meteo.com/v1/forecast"
 RATE_LIMIT_PER_MIN = "120"
 
-# Secrets (never committed) — needed only when authorized Snow-Forecast feeds
-# are obtained:
-#   wrangler secret put SNOWFORECAST_API_KEY
+# Secrets (never committed):
+#   wrangler secret put SNOWFORECAST_API_KEY   # only for authorized Snow-Forecast feeds
+#   wrangler secret put ADMIN_PATH             # secret URL path for the private console, e.g. /ops-<random>
+#   wrangler secret put ADMIN_TOKEN            # console login token + session-cookie signer
+#   wrangler secret put ANALYTICS_SALT         # optional salt for anonymous unique-visitor bitsets
 # Optional vars:
 #   SNOWFORECAST_FEED_URL_TEMPLATE = "https://www.snow-forecast.com/.../{slug}..."
 #   SNOWFORECAST_AUTH_HEADER / SNOWFORECAST_AUTH_SCHEME

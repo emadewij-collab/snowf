@@ -21,17 +21,37 @@ import { healthRoute } from './routes/health.js';
 import { resortsRoute, resortRoute } from './routes/resorts.js';
 import { forecastRoute } from './routes/forecast.js';
 import { sourcesRoute } from './routes/sources.js';
+import { trackRoute } from './routes/analytics.js';
+import { adminPageRoute, adminLoginRoute, adminLogoutRoute, adminStatsRoute } from './routes/admin.js';
 import { ApiError, normalizeError } from './utils/errors.js';
 import { failure, isOriginAllowed } from './utils/response.js';
 import { checkRateLimit } from './utils/rate-limit.js';
+import { adminPath } from './services/admin-auth.js';
 
 const ROUTES = [
-  { re: /^\/api\/health\/?$/, handler: healthRoute },
-  { re: /^\/api\/resorts\/?$/, handler: resortsRoute },
-  { re: /^\/api\/resort\/([^/]+)\/?$/, handler: resortRoute },
-  { re: /^\/api\/forecast\/([^/]+)\/?$/, handler: forecastRoute },
-  { re: /^\/api\/sources\/?$/, handler: sourcesRoute },
+  { method: 'GET', re: /^\/api\/health\/?$/, handler: healthRoute },
+  { method: 'GET', re: /^\/api\/resorts\/?$/, handler: resortsRoute },
+  { method: 'GET', re: /^\/api\/resort\/([^/]+)\/?$/, handler: resortRoute },
+  { method: 'GET', re: /^\/api\/forecast\/([^/]+)\/?$/, handler: forecastRoute },
+  { method: 'GET', re: /^\/api\/sources\/?$/, handler: sourcesRoute },
+  { method: 'POST', re: /^\/api\/track\/?$/, handler: trackRoute },
 ];
+
+function normalizedPath(pathname) {
+  return pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+}
+
+function adminRouteFor(pathname, method, env) {
+  if (!env || !env.ADMIN_PATH || !env.ADMIN_TOKEN) return null;
+  const base = adminPath(env);
+  if (!base) return null;
+  const p = normalizedPath(pathname);
+  if (method === 'GET' && (p === base || p === `${base}/`)) return adminPageRoute;
+  if (method === 'GET' && p === `${base}/stats`) return adminStatsRoute;
+  if (method === 'POST' && p === `${base}/login`) return adminLoginRoute;
+  if (method === 'POST' && p === `${base}/logout`) return adminLogoutRoute;
+  return null;
+}
 
 function decodeSlug(raw) {
   try {
@@ -41,8 +61,9 @@ function decodeSlug(raw) {
   }
 }
 
-function matchRoute(pathname) {
+function matchRoute(pathname, method = 'GET') {
   for (const route of ROUTES) {
+    if (route.method !== method) continue;
     const m = route.re.exec(pathname);
     if (!m) continue;
     const params = m[1] ? { slug: decodeSlug(m[1]) } : {};
@@ -86,7 +107,13 @@ export async function handleRequest(request, env = {}, ctx = {}, overrides = {})
     return new Response(null, { status: 403, headers });
   }
 
-  if (request.method !== 'GET') {
+  const adminHandler = adminRouteFor(url.pathname, request.method, env);
+  const isPost = request.method === 'POST' && (
+    /^\/api\/track\/?$/.test(url.pathname) ||
+    adminHandler === adminLoginRoute ||
+    adminHandler === adminLogoutRoute
+  );
+  if (request.method !== 'GET' && !isPost) {
     return failure(new ApiError(405, 'method_not_allowed', 'Method not allowed'), {
       request, env, headers: { Allow: 'GET, OPTIONS' },
     });
@@ -99,9 +126,19 @@ export async function handleRequest(request, env = {}, ctx = {}, overrides = {})
     });
   }
 
+  // Private console routes live under the secret ADMIN_PATH (page + API).
+  if (adminHandler) {
+    try {
+      const res = await adminHandler({ env, request, url, now, ctx });
+      return prefixResponse(res, rate.headers);
+    } catch (err) {
+      return prefixResponse(failure(err, { request, env }), rate.headers);
+    }
+  }
+
   let route;
   try {
-    route = matchRoute(url.pathname);
+    route = matchRoute(url.pathname, request.method);
   } catch (err) {
     return prefixResponse(failure(err, { request, env }), rate.headers);
   }

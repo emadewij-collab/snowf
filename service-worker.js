@@ -13,7 +13,7 @@
  *  - Weather API → NEVER intercepted; freshness is handled by the app's own
  *    cache layer, which flags stored data explicitly.
  */
-const VERSION = 'snowf-v12';
+const VERSION = 'snowf-v13';
 const STATIC_CACHE = `${VERSION}-static`;
 const CDN_CACHE = `${VERSION}-cdn`;
 
@@ -34,6 +34,7 @@ const PRECACHE = [
   './assets/resorts/darbandsar-thumb.png',
   './assets/resorts/shemshak-thumb.png',
   './js/app.js',
+  './js/analytics.js',
   './js/config.js',
   './js/api-config.js',
   './js/resorts.js',
