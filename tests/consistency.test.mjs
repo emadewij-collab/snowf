@@ -231,6 +231,11 @@ describe('release consistency', () => {
     for (const p of staged) {
       assert.ok(existsSync(join(ROOT, p)), `staged path is missing: ${p}`);
     }
+    for (const workflowFile of [wf, read('.github/workflows/ci.yml')]) {
+      for (const m of workflowFile.matchAll(/^\s*-?\s*uses:\s*([^\s#]+)/gm)) {
+        assert.match(m[1], /@[0-9a-f]{40}$/, `third-party action must be pinned to a commit SHA: ${m[1]}`);
+      }
+    }
   });
 
   it('no CDN dependency is unpinned', () => {

@@ -29,6 +29,7 @@ export function baseHeaders() {
   h.set('Content-Type', 'application/json; charset=utf-8');
   h.set('X-Content-Type-Options', 'nosniff');
   h.set('Referrer-Policy', 'no-referrer');
+  h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   return h;
 }
 

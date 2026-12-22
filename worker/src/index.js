@@ -67,14 +67,36 @@ function decodeSlug(raw) {
 }
 
 function matchRoute(pathname, method = 'GET') {
+  const otherMethods = [];
   for (const route of ROUTES) {
-    if (route.method !== method) continue;
     const m = route.re.exec(pathname);
     if (!m) continue;
-    const params = m[1] ? { slug: decodeSlug(m[1]) } : {};
-    return { handler: route.handler, params };
+    if (route.method === method) {
+      const params = m[1] ? { slug: decodeSlug(m[1]) } : {};
+      return { handler: route.handler, params };
+    }
+    if (!otherMethods.includes(route.method)) otherMethods.push(route.method);
+  }
+  if (otherMethods.length) {
+    return { methodNotAllowed: true, allow: [...otherMethods, 'OPTIONS'].join(', ') };
   }
   return null;
+}
+
+/** Path-aware Allow header for early method rejection. */
+function allowHeaderFor(pathname, env) {
+  const methods = new Set();
+  for (const route of ROUTES) {
+    if (route.re.test(pathname)) methods.add(route.method);
+  }
+  const base = env && env.ADMIN_PATH && env.ADMIN_TOKEN ? adminPath(env) : null;
+  if (base) {
+    const p = normalizedPath(pathname);
+    if (p === base || p === `${base}/stats`) methods.add('GET');
+    if (p === `${base}/login` || p === `${base}/logout`) methods.add('POST');
+  }
+  if (!methods.size) return 'GET, OPTIONS';
+  return [...['GET', 'POST'].filter((m) => methods.has(m)), 'OPTIONS'].join(', ');
 }
 
 function prefixResponse(response, extraHeaders) {
@@ -100,13 +122,14 @@ export async function handleRequest(request, env = {}, ctx = {}, overrides = {})
   if (request.method === 'OPTIONS') {
     const headers = new Headers();
     headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    headers.set('Vary', 'Origin');
     const origin = request.headers.get('Origin');
     if (origin && isOriginAllowed(origin, env)) {
       headers.set('Access-Control-Allow-Origin', origin);
       headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
       headers.set('Access-Control-Allow-Headers', 'Content-Type');
       headers.set('Access-Control-Max-Age', '86400');
-      headers.set('Vary', 'Origin');
       return new Response(null, { status: 204, headers });
     }
     return new Response(null, { status: 403, headers });
@@ -120,7 +143,7 @@ export async function handleRequest(request, env = {}, ctx = {}, overrides = {})
   );
   if (request.method !== 'GET' && !isPost) {
     return failure(new ApiError(405, 'method_not_allowed', 'Method not allowed'), {
-      request, env, headers: { Allow: 'GET, OPTIONS' },
+      request, env, headers: { Allow: allowHeaderFor(url.pathname, env) },
     });
   }
 
@@ -146,6 +169,14 @@ export async function handleRequest(request, env = {}, ctx = {}, overrides = {})
     route = matchRoute(url.pathname, request.method);
   } catch (err) {
     return prefixResponse(failure(err, { request, env }), rate.headers);
+  }
+  if (route && route.methodNotAllowed) {
+    return prefixResponse(
+      failure(new ApiError(405, 'method_not_allowed', 'Method not allowed'), {
+        request, env, headers: { Allow: route.allow },
+      }),
+      rate.headers
+    );
   }
   if (!route) {
     return prefixResponse(failure(new ApiError(404, 'not_found', 'Not found'), { request, env }), rate.headers);

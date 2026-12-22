@@ -2,6 +2,7 @@
 
 import { ANALYTICS } from '../config.js';
 import { recordPageView } from '../services/analytics.js';
+import { readTextLimited } from '../utils/body.js';
 import { ApiError } from '../utils/errors.js';
 import { isOriginAllowed, success } from '../utils/response.js';
 
@@ -13,13 +14,8 @@ export async function trackRoute({ env, request, now }) {
     throw new ApiError(403, 'origin_not_allowed', 'Origin not allowed');
   }
 
-  let raw;
-  try {
-    raw = await request.text();
-  } catch {
-    throw new ApiError(400, 'bad_request', 'Invalid request body');
-  }
-  if (!raw || raw.length > ANALYTICS.maxBodyChars) {
+  const raw = await readTextLimited(request, ANALYTICS.maxBodyChars);
+  if (!raw) {
     throw new ApiError(400, 'bad_request', 'Invalid request body');
   }
 

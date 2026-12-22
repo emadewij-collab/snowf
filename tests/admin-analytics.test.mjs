@@ -12,7 +12,7 @@ import vm from 'node:vm';
 
 import { handleRequest } from '../worker/src/index.js';
 import { resetRateLimiter } from '../worker/src/utils/rate-limit.js';
-import { ADMIN } from '../worker/src/config.js';
+import { ADMIN, ANALYTICS } from '../worker/src/config.js';
 import { resetAdminLoginLimiter, adminPath } from '../worker/src/services/admin-auth.js';
 import {
   bytesToBase64, base64ToBytes, normalizeTrackedPath, normalizeReferrer,
@@ -141,6 +141,40 @@ describe('analytics helpers', () => {
     assert.equal(doc.referrers.constructor, 1);
   });
 
+  it('keeps referrer maps bounded and treats configured own origins as direct', () => {
+    const raw = {};
+    for (let i = 0; i < ANALYTICS.maxReferrerKeys + 50; i++) raw[`h${i}.example`] = 1000 - i;
+    const doc = normalizeDayDoc({ referrers: raw }, '2026-12-16');
+    assert.equal(Object.keys(doc.referrers).length, ANALYTICS.maxReferrerKeys);
+    assert.ok(doc.referrers['h0.example'] > 0);
+    assert.equal(doc.referrers[`h${ANALYTICS.maxReferrerKeys + 49}.example`], undefined);
+
+    assert.equal(normalizeReferrer('https://emadewij-collab.github.io/snowf/'), 'direct');
+    assert.equal(
+      normalizeReferrer('https://www.custom.example/path', { ALLOWED_ORIGINS: 'https://custom.example' }),
+      'direct'
+    );
+    assert.equal(normalizeReferrer('https://other.example/path', { ALLOWED_ORIGINS: 'https://custom.example' }), 'other.example');
+  });
+
+  it('folds referrers beyond the daily key cap into other', async () => {
+    const env = makeEnv();
+    const req = () => makeRequest('/api/track', { method: 'POST', headers: trackHeaders() });
+    for (let i = 0; i < ANALYTICS.maxReferrerKeys + 5; i++) {
+      const result = await recordPageView(
+        env,
+        req(),
+        { path: 'home', referrer: `https://site${i}.example/page` },
+        { now: T0 + i }
+      );
+      assert.equal(result.recorded, true);
+    }
+    const doc = JSON.parse(env.SNOWF_CACHE.map.get('analytics:day:2026-12-16'));
+    assert.equal(doc.views, ANALYTICS.maxReferrerKeys + 5);
+    assert.ok(Object.keys(doc.referrers).length <= ANALYTICS.maxReferrerKeys + 1);
+    assert.ok(doc.referrers.other >= 1, 'tail referrers must be folded into other');
+  });
+
   it('uses Asia/Tehran dates and hours', () => {
     assert.equal(tehranDateKey(T0), '2026-12-16');
     // 2026-12-16T21:00Z is already 2026-12-17 00:30 in Tehran.
@@ -246,6 +280,39 @@ describe('POST /api/track (anonymous aggregate analytics)', () => {
     assert.equal(env.SNOWF_CACHE.keys().length, 0);
   });
 
+  it('rejects oversized request bodies before storing or verifying them', async () => {
+    const env = makeEnv();
+    const huge = JSON.stringify({ path: 'home', pad: 'x'.repeat(ANALYTICS.maxBodyChars + 100) });
+    const track = await call(env, '/api/track', {
+      method: 'POST', headers: trackHeaders(), body: huge,
+    }, T0);
+    assert.equal(track.res.status, 413);
+    assert.equal(track.body.error.code, 'payload_too_large');
+    assert.equal(env.SNOWF_CACHE.keys().length, 0);
+
+    const login = await call(env, ADMIN_BASE + '/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'x'.repeat(2049),
+    }, T0);
+    assert.equal(login.res.status, 413);
+    assert.equal(login.body.error.code, 'payload_too_large');
+  });
+
+  it('returns partial stats when a daily KV read fails', async () => {
+    const env = makeEnv();
+    await recordPageView(env, makeRequest('/api/track', { method: 'POST', headers: trackHeaders() }), { path: 'home' }, { now: T0 });
+    await recordPageView(env, makeRequest('/api/track', { method: 'POST', headers: trackHeaders() }), { path: 'home' }, { now: T1 });
+    const originalGet = env.SNOWF_CACHE.get.bind(env.SNOWF_CACHE);
+    env.SNOWF_CACHE.get = async (key) => {
+      if (key === 'analytics:day:2026-12-16') throw new Error('KV temporarily unavailable');
+      return originalGet(key);
+    };
+    const stats = await buildAnalyticsStats(env, { now: T1 + 1000 });
+    assert.equal(stats.partial, true);
+    assert.equal(stats.failedDays, 1);
+    assert.equal(stats.today.views, 1);
+    assert.equal(stats.last7.views, 1);
+  });
+
   it('tracks multiple days and ORs daily bitsets for period uniques', async () => {
     const env = makeEnv();
     const req = (ua, ip) => makeRequest('/api/track', {
@@ -323,6 +390,8 @@ describe('private admin console', () => {
     assert.match(page.res.headers.get('X-Robots-Tag'), /noindex/);
     assert.equal(page.res.headers.get('X-Frame-Options'), 'DENY');
     assert.equal(page.res.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
+    assert.equal(page.res.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
+    assert.match(page.res.headers.get('Strict-Transport-Security'), /max-age=/);
     const csp = page.res.headers.get('Content-Security-Policy');
     assert.match(csp, /default-src 'none'/);
     assert.match(csp, /script-src 'nonce-[A-Za-z0-9_-]+'/);
@@ -333,6 +402,7 @@ describe('private admin console', () => {
     // Inline console script must remain syntactically valid.
     const script = page.text.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
     assert.doesNotThrow(() => new vm.Script(script));
+    assert.ok(page.text.includes('ذخیره‌سازی نشست روی سرور در دسترس نیست'), 'console must explain a 503 login failure');
 
     const wrong = await call(env, '/admin');
     assert.equal(wrong.res.status, 404);
@@ -412,6 +482,65 @@ describe('private admin console', () => {
     assert.equal((await call(env, '/api/admin/login', { method: 'POST' })).res.status, 405);
   });
 
+  it('requires a valid session to revoke and rejects cross-origin admin mutations', async () => {
+    const env = makeEnv();
+    const login = await call(env, ADMIN_BASE + '/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://snowf-api.example' },
+      body: JSON.stringify({ token: env.ADMIN_TOKEN }),
+    });
+    assert.equal(login.res.status, 200);
+    const cookie = login.res.headers.get('Set-Cookie').split(';')[0];
+
+    // The public frontend origin is not allowed to log in or log out the console.
+    const frontendLogin = await call(env, ADMIN_BASE + '/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: PROD_ORIGIN },
+      body: JSON.stringify({ token: env.ADMIN_TOKEN }),
+    });
+    assert.equal(frontendLogin.res.status, 403);
+    const frontendLogout = await call(env, ADMIN_BASE + '/logout', {
+      method: 'POST', headers: { Origin: PROD_ORIGIN, Cookie: cookie },
+    });
+    assert.equal(frontendLogout.res.status, 403);
+
+    // An unauthenticated logout clears the cookie but does not revoke server sessions.
+    const anonLogout = await call(env, ADMIN_BASE + '/logout', {
+      method: 'POST', headers: { Origin: 'https://snowf-api.example' },
+    });
+    assert.equal(anonLogout.res.status, 200);
+    assert.equal(anonLogout.body.data.revoked, false);
+    assert.match(anonLogout.res.headers.get('Set-Cookie'), /Max-Age=0/);
+    assert.equal((await call(env, ADMIN_BASE + '/stats', { headers: { Cookie: cookie } })).res.status, 200);
+
+    const validLogout = await call(env, ADMIN_BASE + '/logout', {
+      method: 'POST', headers: { Origin: 'https://snowf-api.example', Cookie: cookie },
+    });
+    assert.equal(validLogout.res.status, 200);
+    assert.equal(validLogout.body.data.revoked, true);
+    assert.equal((await call(env, ADMIN_BASE + '/stats', { headers: { Cookie: cookie } })).res.status, 401);
+  });
+
+  it('serves admin stats with a warning if source-status reads fail', async () => {
+    const env = makeEnv();
+    const login = await call(env, ADMIN_BASE + '/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://snowf-api.example' },
+      body: JSON.stringify({ token: env.ADMIN_TOKEN }),
+    });
+    const cookie = login.res.headers.get('Set-Cookie').split(';')[0];
+    const originalGet = env.SNOWF_CACHE.get.bind(env.SNOWF_CACHE);
+    env.SNOWF_CACHE.get = async (key) => {
+      if (String(key).startsWith('weather:resort:')) throw new Error('KV temporarily unavailable');
+      return originalGet(key);
+    };
+    const res = await call(env, ADMIN_BASE + '/stats', { headers: { Cookie: cookie } });
+    assert.equal(res.res.status, 200);
+    assert.equal(res.body.data.system.sourcesUnavailable, true);
+    assert.deepEqual(res.body.data.system.sources, []);
+    assert.equal(res.body.data.partial, false);
+  });
+
   it('protects stats with auth and supports Bearer tokens; rate-limits login attempts', async () => {
     const env = makeEnv();
     const anon = await call(env, ADMIN_BASE + '/stats');
@@ -426,6 +555,8 @@ describe('private admin console', () => {
     assert.equal(ok.body.data.today.views, 0);
     assert.equal(ok.body.data.daily.length, 30);
     assert.equal(ok.body.data.hours.length, 24);
+    assert.equal(ok.body.data.limits.dailyWriteCap, ANALYTICS.dailyWriteCap);
+    assert.ok(ok.body.data.limits.dailyWriteCap <= 500, 'daily write cap must leave room for the weather cron');
 
     const envLow = makeEnv({ ADMIN_LOGIN_MAX: '2' });
     const attempt = () => call(envLow, ADMIN_BASE + '/login', {

@@ -401,7 +401,9 @@ input[type="password"]:focus { outline: 3px solid rgba(22, 69, 109, 0.2); border
     wb.textContent = 'Worker ' + (worker.name || 'snowf-api') + ' v' + (worker.version || '');
     wb.className = 'badge neutral';
     var sources = system.sources || [];
-    $('sources').innerHTML = sources.map(function (s) {
+    $('sources').innerHTML = system.sourcesUnavailable
+      ? '<div class="empty">وضعیت منابع در دسترس نیست؛ کمی بعد دوباره تلاش کنید.</div>'
+      : sources.map(function (s) {
       var meta = [];
       meta.push('<div><b>نقش:</b> ' + esc(s.role || '—') + '</div>');
       meta.push('<div><b>آخرین به‌روزرسانی:</b> ' + esc(fmtDateTime(s.updatedAt)) + '</div>');
@@ -428,7 +430,11 @@ input[type="password"]:focus { outline: 3px solid rgba(22, 69, 109, 0.2); border
       return PAGE_LABELS[it.path] || it.path;
     }, 'هنوز بازدیدی ثبت نشده است.');
     renderList('resorts-list', data.resorts, function (it) { return RESORT_LABELS[it.slug] || it.slug; }, 'هنوز بازدیدی از پیست‌ها ثبت نشده است.');
-    renderList('referrers-list', data.referrers, function (it) { return it.host === 'direct' ? 'ورود مستقیم' : it.host; }, 'داده‌ای ثبت نشده است.');
+    renderList('referrers-list', data.referrers, function (it) {
+      if (it.host === 'direct') return 'ورود مستقیم';
+      if (it.host === 'other') return 'سایر دامنه‌ها';
+      return it.host;
+    }, 'داده‌ای ثبت نشده است.');
     renderList('devices-list', data.devices, function (it) { return DEVICE_LABELS[it.type] || it.type; }, 'داده‌ای ثبت نشده است.');
     renderList('countries-list', data.countries, function (it) { return COUNTRY_LABELS[it.code] || it.code || 'نامشخص'; }, 'داده‌ای ثبت نشده است.');
     renderHours(data.hours);
@@ -437,11 +443,17 @@ input[type="password"]:focus { outline: 3px solid rgba(22, 69, 109, 0.2); border
     if ($('retention-note')) $('retention-note').textContent = retention;
     if ($('retention-pill')) $('retention-pill').textContent = retention;
     if ($('tz-pill')) $('tz-pill').textContent = String(data.timezone || 'Asia/Tehran');
-    if (data.today && data.today.capped) {
-      setDashAlert('سقف ثبت بازدید امروز (' + faNum(data.today.writeCap) + ') پر شده است؛ آمار امروز ناقص می‌ماند تا فردا.', false);
-    } else {
-      setDashAlert('');
+    var warnings = [];
+    if (data.partial) {
+      warnings.push('خواندن ' + faNum(data.failedDays) + ' روز از آمار ناموفق بود؛ اعداد نمایش‌داده‌شده ممکن است ناقص باشند.');
     }
+    if (data.system && data.system.sourcesUnavailable) {
+      warnings.push('خواندن وضعیت منابع داده ناموفق بود.');
+    }
+    if (data.today && data.today.capped) {
+      warnings.push('سقف ثبت بازدید امروز (' + faNum(data.today.writeCap) + ') پر شده است؛ آمار امروز ناقص می‌ماند تا فردا.');
+    }
+    setDashAlert(warnings.join(' '), false);
     $('updated').textContent = 'آخرین به‌روزرسانی: ' + fmtDateTime(data.generatedAt);
   }
 
@@ -486,6 +498,9 @@ input[type="password"]:focus { outline: 3px solid rgba(22, 69, 109, 0.2); border
       var msg = 'رمز ورود نادرست است.';
       if (err && err.status === 429) msg = 'تلاش‌های ناموفق زیاد بود؛ کمی بعد دوباره تلاش کنید.';
       else if (err && err.status === 404) msg = 'کنسول روی سرور فعال نیست.';
+      else if (err && err.status === 413) msg = 'درخواست ورود بیش از حد مجاز بزرگ است.';
+      else if (err && err.status === 503) msg = 'ذخیره‌سازی نشست روی سرور در دسترس نیست؛ کمی بعد دوباره تلاش کنید.';
+      else if (!err || !err.status) msg = 'ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید.';
       showLogin(msg);
     }).finally(function () {
       btn.disabled = false;

@@ -7,7 +7,7 @@
 
 export const WORKER = {
   name: 'snowf-api',
-  version: '1.1.2',
+  version: '1.1.3',
 };
 
 export const CACHE = {
@@ -121,11 +121,16 @@ export const KV_KEYS = {
 export const ANALYTICS = {
   retentionDays: 90,
   bitsetBytes: 512,
-  // The free KV plan allows 1,000 writes/day for the whole account, and the
-  // weather cron already needs a few hundred. Cap recorded page views so a
-  // traffic spike can never starve the weather cache of write quota.
+  // The free KV plan allows 1,000 writes/day for the whole account. The
+  // 30-minute weather cron refreshes 4 resorts × 2 records × 48 runs = 384
+  // writes/day, so keep a healthy margin for Logout, retries, on-demand
+  // refreshes and a future Snow-Forecast source.
   // Override with the ANALYTICS_DAILY_WRITE_CAP environment variable.
-  dailyWriteCap: 600,
+  dailyWriteCap: 450,
+  // Cap distinct hostnames stored per day; the tail is folded into "other".
+  maxReferrerKeys: 100,
+  // Defensive cap for the remaining per-day counter maps.
+  maxMapKeys: 200,
   // Only the stable frontend page keys below are counted; arbitrary strings
   // (e.g. query payloads or spam) are rejected server-side.
   pages: ['home', 'resorts', 'compare', 'forecast', 'about'],

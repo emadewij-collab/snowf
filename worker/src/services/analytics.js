@@ -14,7 +14,7 @@
  * identifier. Estimates are approximate by design.
  */
 
-import { ANALYTICS, KV_KEYS } from '../config.js';
+import { ANALYTICS, CORS, KV_KEYS } from '../config.js';
 import { RESORT_ORDER } from '../data/resorts.js';
 import { readJson } from './cache.js';
 
@@ -117,7 +117,23 @@ export function normalizeTrackedPath(value) {
   return PAGE_KEYS.has(raw) ? raw : null;
 }
 
-export function normalizeReferrer(raw) {
+function ownHostnames(env) {
+  const raw = env && env.ALLOWED_ORIGINS
+    ? String(env.ALLOWED_ORIGINS)
+    : CORS.defaultAllowedOrigins.join(',');
+  const hosts = new Set();
+  for (const part of raw.split(',')) {
+    const s = part.trim();
+    if (!s) continue;
+    try {
+      const u = new URL(s);
+      if (u.hostname) hosts.add(u.hostname.toLowerCase());
+    } catch { /* ignore malformed configured origins */ }
+  }
+  return hosts;
+}
+
+export function normalizeReferrer(raw, env = null) {
   const s = String(raw || '').trim();
   if (!s) return 'direct';
   try {
@@ -125,7 +141,7 @@ export function normalizeReferrer(raw) {
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'direct';
     const host = u.hostname.toLowerCase().replace(/^www\./, '');
     if (!host) return 'direct';
-    if (host === 'emadewij-collab.github.io') return 'direct';
+    if (ownHostnames(env).has(host)) return 'direct';
     return host.slice(0, 80);
   } catch {
     return 'direct';
@@ -155,15 +171,18 @@ function countryFromRequest(request) {
   return /^[A-Z]{2}$/.test(code) ? code : 'unknown';
 }
 
-function normalizeNumMap(value) {
+function normalizeNumMap(value, maxKeys = ANALYTICS.maxMapKeys) {
   // Null-prototype maps keep hostnames like "__proto__" as ordinary keys.
-  const out = Object.create(null);
+  const entries = [];
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     for (const [k, v] of Object.entries(value)) {
       const n = Number(v);
-      if (k && Number.isFinite(n) && n > 0) out[String(k).slice(0, 80)] = Math.trunc(n);
+      if (k && Number.isFinite(n) && n > 0) entries.push([String(k).slice(0, 80), Math.trunc(n)]);
     }
   }
+  entries.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const out = Object.create(null);
+  for (const [k, n] of entries.slice(0, Math.max(0, Number(maxKeys) || 0))) out[k] = n;
   return out;
 }
 
@@ -182,11 +201,11 @@ export function normalizeDayDoc(raw, date) {
   return {
     date: date || (typeof src.date === 'string' ? src.date : ''),
     views: Number.isFinite(views) && views > 0 ? Math.trunc(views) : 0,
-    pages: normalizeNumMap(src.pages),
-    resorts: normalizeNumMap(src.resorts),
-    referrers: normalizeNumMap(src.referrers),
-    devices: normalizeNumMap(src.devices),
-    countries: normalizeNumMap(src.countries),
+    pages: normalizeNumMap(src.pages, ANALYTICS.maxMapKeys),
+    resorts: normalizeNumMap(src.resorts, ANALYTICS.maxMapKeys),
+    referrers: normalizeNumMap(src.referrers, ANALYTICS.maxReferrerKeys),
+    devices: normalizeNumMap(src.devices, ANALYTICS.maxMapKeys),
+    countries: normalizeNumMap(src.countries, ANALYTICS.maxMapKeys),
     hours,
     visitorsBits: bytesToBase64(bits),
     firstAt: typeof src.firstAt === 'string' ? src.firstAt : null,
@@ -298,14 +317,20 @@ export async function recordPageView(env, request, { path, referrer } = {}, { no
   if (doc.views >= dailyWriteCap(env)) {
     return { recorded: false, reason: 'daily_cap' };
   }
-  const add = (map, k) => { if (k) map[k] = (map[k] || 0) + 1; };
+  const add = (map, k, maxKeys = Infinity) => {
+    if (!k) return;
+    if (Number.isFinite(maxKeys) && !Object.prototype.hasOwnProperty.call(map, k) && Object.keys(map).length >= maxKeys) {
+      k = 'other';
+    }
+    map[k] = (map[k] || 0) + 1;
+  };
 
   doc.views += 1;
-  add(doc.pages, page);
-  if (page.startsWith('resort:')) add(doc.resorts, page.slice('resort:'.length));
-  add(doc.referrers, normalizeReferrer(referrer));
-  add(doc.devices, deviceFromUserAgent(ua));
-  add(doc.countries, countryFromRequest(request));
+  add(doc.pages, page, ANALYTICS.maxMapKeys);
+  if (page.startsWith('resort:')) add(doc.resorts, page.slice('resort:'.length), ANALYTICS.maxMapKeys);
+  add(doc.referrers, normalizeReferrer(referrer, env), ANALYTICS.maxReferrerKeys);
+  add(doc.devices, deviceFromUserAgent(ua), ANALYTICS.maxMapKeys);
+  add(doc.countries, countryFromRequest(request), ANALYTICS.maxMapKeys);
   doc.hours[tehranHour(now)] += 1;
 
   const bits = base64ToBytes(doc.visitorsBits);
@@ -330,7 +355,17 @@ export async function recordPageView(env, request, { path, referrer } = {}, { no
 export async function buildAnalyticsStats(env, { now = Date.now() } = {}) {
   const retention = ANALYTICS.retentionDays;
   const keys = dateRangeKeys(now, retention);
-  const rawDocs = await Promise.all(keys.map((date) => readJson(env, KV_KEYS.analyticsDay(date))));
+  // One transient KV read failure must not take the whole dashboard down:
+  // treat that day as missing and report the partial result to the console.
+  const loaded = await Promise.all(keys.map(async (date) => {
+    try {
+      return { raw: await readJson(env, KV_KEYS.analyticsDay(date)), failed: false };
+    } catch {
+      return { raw: null, failed: true };
+    }
+  }));
+  const failedDays = loaded.filter((r) => r.failed).length;
+  const rawDocs = loaded.map((r) => r.raw);
   const docs = rawDocs.map((raw, i) => normalizeDayDoc(raw, keys[i]));
   const byDate = new Map(keys.map((date, i) => [date, docs[i]]));
 
@@ -352,6 +387,8 @@ export async function buildAnalyticsStats(env, { now = Date.now() } = {}) {
     generatedAt: new Date(now).toISOString(),
     timezone: TZ,
     retentionDays: retention,
+    partial: failedDays > 0,
+    failedDays,
     limits: { dailyWriteCap: writeCap },
     privacy: {
       rawIpStored: false,

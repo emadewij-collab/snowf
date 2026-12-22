@@ -524,6 +524,7 @@ describe('security: CORS, rate limiting, errors, headers', () => {
     assert.equal(good.res.headers.get('Vary'), 'Origin');
     assert.equal(good.res.headers.get('X-Content-Type-Options'), 'nosniff');
     assert.equal(good.res.headers.get('Referrer-Policy'), 'no-referrer');
+    assert.match(good.res.headers.get('Strict-Transport-Security'), /max-age=/);
 
     const bad = await callJson(env, '/api/health', { origin: 'https://evil.example' });
     assert.equal(bad.res.headers.get('Access-Control-Allow-Origin'), null);
@@ -539,6 +540,7 @@ describe('security: CORS, rate limiting, errors, headers', () => {
     const preflightBad = await handleRequest(req('/api/forecast/dizin', { method: 'OPTIONS', origin: 'https://evil.example' }), env, {});
     assert.equal(preflightBad.status, 403);
     assert.equal(preflightBad.headers.get('Access-Control-Allow-Origin'), null);
+    assert.equal(preflightBad.headers.get('Vary'), 'Origin');
   });
 
   it('rate-limits excessive requests with 429 and Retry-After', async () => {
@@ -573,6 +575,13 @@ describe('security: CORS, rate limiting, errors, headers', () => {
     const postBody = await post.json();
     assert.equal(postBody.ok, false);
     assert.equal(postBody.error.code, 'method_not_allowed');
+
+    const getTrack = await callJson(env, '/api/track');
+    assert.equal(getTrack.res.status, 405);
+    assert.equal(getTrack.res.headers.get('Allow'), 'POST, OPTIONS');
+    const putTrack = await handleRequest(req('/api/track', { method: 'PUT' }), env, {});
+    assert.equal(putTrack.status, 405);
+    assert.equal(putTrack.headers.get('Allow'), 'POST, OPTIONS');
 
     const health = await callJson(env, '/api/health');
     assert.equal(health.res.status, 200);
