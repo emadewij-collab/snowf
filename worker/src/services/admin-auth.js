@@ -9,7 +9,7 @@
  * from the public site and unknown paths return a normal 404.
  */
 
-import { ADMIN } from '../config.js';
+import { ADMIN, KV_KEYS } from '../config.js';
 import { bytesToBase64Url, base64UrlToBytes } from './analytics.js';
 
 const enc = new TextEncoder();
@@ -56,6 +56,39 @@ function parseCookie(header, name) {
   return null;
 }
 
+/**
+ * Timestamp (ms) before which session cookies are revoked, or null when KV
+ * is unavailable (callers fail closed). A missing key means "nothing revoked".
+ */
+async function readRevokedAt(env) {
+  const ns = env && env.SNOWF_CACHE;
+  if (!ns || typeof ns.get !== 'function') return null;
+  try {
+    const raw = await ns.get(KV_KEYS.adminSessionRevokedAt());
+    if (raw === null || raw === undefined || raw === '') return 0;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : 0;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Invalidate every session cookie issued before `now`. One KV write per
+ * logout; eventual consistency means edge caches may accept old copies for
+ * up to ~60 seconds, while a new login is always valid immediately.
+ */
+export async function revokeAdminSessions(env, now = Date.now()) {
+  const ns = env && env.SNOWF_CACHE;
+  if (!ns || typeof ns.get !== 'function' || typeof ns.put !== 'function') return false;
+  try {
+    await ns.put(KV_KEYS.adminSessionRevokedAt(), String(now));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function adminPath(env) {
   const raw = env && env.ADMIN_PATH ? String(env.ADMIN_PATH).trim() : '';
   if (!raw || raw.length > 200) return null;
@@ -77,8 +110,12 @@ export function isAdminPagePath(pathname, env) {
 }
 
 export async function createSessionCookie(env, now = Date.now()) {
+  // Verify session storage is reachable before issuing a cookie that could
+  // never be validated. The read value itself is not needed here.
+  const revokedAt = await readRevokedAt(env);
+  if (revokedAt === null) return null;
   const exp = Math.floor(now / 1000) + ADMIN.sessionTtlSec;
-  const payload = `v1.${exp}`;
+  const payload = `v2.${exp}.${Math.floor(now)}`;
   const sig = bytesToBase64Url(await hmac(env.ADMIN_TOKEN, `snowf-admin-session:${payload}`));
   const path = adminPath(env) || '/';
   return `${ADMIN.cookieName}=${payload}.${sig}; Path=${path}; HttpOnly; Secure; SameSite=Strict; Max-Age=${ADMIN.sessionTtlSec}`;
@@ -101,13 +138,19 @@ export async function isAdminAuthenticated(request, env, now = Date.now()) {
   const cookie = parseCookie(request.headers.get('Cookie'), ADMIN.cookieName);
   if (!cookie) return false;
   const parts = cookie.split('.');
-  if (parts.length !== 3 || parts[0] !== 'v1') return false;
+  if (parts.length !== 4 || parts[0] !== 'v2') return false;
   const exp = Number(parts[1]);
+  const issuedAt = Number(parts[2]);
   if (!Number.isFinite(exp) || exp <= 0 || exp * 1000 <= now) return false;
-  const payload = `${parts[0]}.${parts[1]}`;
+  if (!Number.isFinite(issuedAt) || issuedAt <= 0) return false;
+  const payload = `${parts[0]}.${parts[1]}.${parts[2]}`;
   const expected = await hmac(token, `snowf-admin-session:${payload}`);
-  const actual = base64UrlToBytes(parts[2]);
-  return timingSafeBytesEqual(expected, actual);
+  const actual = base64UrlToBytes(parts[3]);
+  if (!timingSafeBytesEqual(expected, actual)) return false;
+  // Logout records a revocation timestamp; any cookie issued at or before it
+  // is rejected. A cookie issued by a later login is always newer and valid.
+  const revokedAt = await readRevokedAt(env);
+  return revokedAt !== null && issuedAt > revokedAt;
 }
 
 export function checkAdminLoginLimit(request, env, now = Date.now()) {

@@ -12,6 +12,7 @@ import vm from 'node:vm';
 
 import { handleRequest } from '../worker/src/index.js';
 import { resetRateLimiter } from '../worker/src/utils/rate-limit.js';
+import { ADMIN } from '../worker/src/config.js';
 import { resetAdminLoginLimiter, adminPath } from '../worker/src/services/admin-auth.js';
 import {
   bytesToBase64, base64ToBytes, normalizeTrackedPath, normalizeReferrer,
@@ -25,9 +26,13 @@ const T0 = Date.parse('2026-12-16T10:30:00Z'); // 14:00 Asia/Tehran
 const T1 = T0 + 24 * 60 * 60 * 1000;
 
 class FakeKV {
-  constructor() { this.map = new Map(); this.putOptions = new Map(); }
+  constructor() { this.map = new Map(); this.putOptions = new Map(); this.failPut = false; }
   async get(key) { return this.map.has(key) ? this.map.get(key) : null; }
-  async put(key, value, options) { this.map.set(key, String(value)); this.putOptions.set(key, options || null); }
+  async put(key, value, options) {
+    if (this.failPut) throw new Error('kv write quota exhausted');
+    this.map.set(key, String(value));
+    this.putOptions.set(key, options || null);
+  }
   async delete(key) { this.map.delete(key); }
   keys() { return [...this.map.keys()]; }
 }
@@ -261,6 +266,37 @@ describe('POST /api/track (anonymous aggregate analytics)', () => {
     assert.equal(last.date, '2026-12-17');
     assert.equal(last.views, 2);
   });
+
+  it('caps daily writes and never turns a KV write failure into a 500', async () => {
+    const env = makeEnv({ ANALYTICS_DAILY_WRITE_CAP: '2' });
+    const send = () => call(env, '/api/track', {
+      method: 'POST', headers: trackHeaders(),
+      body: JSON.stringify({ path: 'home', referrer: '' }),
+    }, T0);
+
+    assert.equal((await send()).body.data.recorded, true);
+    assert.equal((await send()).body.data.recorded, true);
+    const capped = await send();
+    assert.equal(capped.res.status, 202);
+    assert.equal(capped.body.data.recorded, false);
+
+    const key = 'analytics:day:2026-12-16';
+    assert.equal(JSON.parse(env.SNOWF_CACHE.map.get(key)).views, 2);
+    const stats = await buildAnalyticsStats(env, { now: T0 });
+    assert.equal(stats.today.views, 2);
+    assert.equal(stats.today.capped, true);
+    assert.equal(stats.today.writeCap, 2);
+    assert.equal(stats.limits.dailyWriteCap, 2);
+
+    const failing = makeEnv();
+    failing.SNOWF_CACHE.failPut = true;
+    const failed = await call(failing, '/api/track', {
+      method: 'POST', headers: trackHeaders(),
+      body: JSON.stringify({ path: 'home', referrer: '' }),
+    }, T0);
+    assert.equal(failed.res.status, 202);
+    assert.equal(failed.body.data.recorded, false);
+  });
 });
 
 describe('private admin console', () => {
@@ -329,6 +365,7 @@ describe('private admin console', () => {
     assert.match(setCookie, /Secure/);
     assert.match(setCookie, /SameSite=Strict/);
     assert.match(setCookie, new RegExp(`Path=${ADMIN_BASE}`));
+    assert.match(setCookie, new RegExp(`Max-Age=${ADMIN.sessionTtlSec}`));
     assert.equal(setCookie.includes(env.ADMIN_TOKEN), false);
     assert.equal(good.text.includes(env.ADMIN_TOKEN), false);
 
@@ -348,6 +385,22 @@ describe('private admin console', () => {
     const logout = await call(env, ADMIN_BASE + '/logout', { method: 'POST', headers: { Cookie: cookie, Origin: 'https://snowf-api.example' } });
     assert.equal(logout.res.status, 200);
     assert.match(logout.res.headers.get('Set-Cookie'), /Max-Age=0/);
+    assert.equal(logout.body.data.revoked, true);
+
+    // Logout bumps the KV epoch: a copied cookie stops working server-side.
+    const copied = await call(env, ADMIN_BASE + '/stats', { headers: { Cookie: cookie } });
+    assert.equal(copied.res.status, 401);
+
+    // A fresh login after logout is valid again.
+    const again = await call(env, ADMIN_BASE + '/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://snowf-api.example' },
+      body: JSON.stringify({ token: env.ADMIN_TOKEN }),
+    }, T0 + 1000);
+    assert.equal(again.res.status, 200);
+    const againCookie = again.res.headers.get('Set-Cookie').split(';')[0];
+    const againStats = await call(env, ADMIN_BASE + '/stats', { headers: { Cookie: againCookie } }, T0 + 2000);
+    assert.equal(againStats.res.status, 200);
 
     const foreign = await call(env, ADMIN_BASE + '/login', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },

@@ -25,6 +25,11 @@ const RESORT_IDS = new Set(RESORT_ORDER);
 const PAGE_KEYS = new Set(ANALYTICS.pages);
 const BOT_RE = /bot|crawler|spider|slurp|bingpreview|curl|wget|python|headless|monitor|uptime|facebookexternalhit|whatsapp|preview/i;
 
+function dailyWriteCap(env) {
+  const n = Number(env && env.ANALYTICS_DAILY_WRITE_CAP);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : ANALYTICS.dailyWriteCap;
+}
+
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const B64_LOOKUP = (() => {
   const map = new Int16Array(128).fill(-1);
@@ -281,7 +286,18 @@ export async function recordPageView(env, request, { path, referrer } = {}, { no
 
   const date = tehranDateKey(now);
   const key = KV_KEYS.analyticsDay(date);
-  const doc = normalizeDayDoc(await readJson(env, key), date);
+  let existing;
+  try {
+    existing = await readJson(env, key);
+  } catch {
+    return { recorded: false, reason: 'kv_read_failed' };
+  }
+  const doc = normalizeDayDoc(existing, date);
+  // One write per recorded view; leave the rest of the daily KV write quota
+  // for weather refresh and status records. Reads stay cheap and free.
+  if (doc.views >= dailyWriteCap(env)) {
+    return { recorded: false, reason: 'daily_cap' };
+  }
   const add = (map, k) => { if (k) map[k] = (map[k] || 0) + 1; };
 
   doc.views += 1;
@@ -300,7 +316,13 @@ export async function recordPageView(env, request, { path, referrer } = {}, { no
   if (!doc.firstAt) doc.firstAt = iso;
   doc.lastAt = iso;
 
-  await ns.put(key, JSON.stringify(doc), { expirationTtl: ANALYTICS.retentionDays * 24 * 60 * 60 });
+  try {
+    await ns.put(key, JSON.stringify(doc), { expirationTtl: ANALYTICS.retentionDays * 24 * 60 * 60 });
+  } catch {
+    // Quota exhaustion or same-key contention must never surface as a 500 to
+    // the public beacon; the frontend already ignores failures.
+    return { recorded: false, reason: 'kv_write_failed' };
+  }
   return { recorded: true, page, date };
 }
 
@@ -324,18 +346,25 @@ export async function buildAnalyticsStats(env, { now = Date.now() } = {}) {
   const last30 = slice(30);
   const agg30 = aggregate(last30);
   const aggAll = aggregate(docs);
+  const writeCap = dailyWriteCap(env);
 
   return {
     generatedAt: new Date(now).toISOString(),
     timezone: TZ,
     retentionDays: retention,
+    limits: { dailyWriteCap: writeCap },
     privacy: {
       rawIpStored: false,
       rawUserAgentStored: false,
       cookiesUsedForAnalytics: false,
       uniqueMethod: 'approximate_bitset',
     },
-    today: { date: todayKey, ...summarize(todayDocs) },
+    today: {
+      date: todayKey,
+      ...summarize(todayDocs),
+      writeCap,
+      capped: todayDocs[0].views >= writeCap,
+    },
     last7: summarize(last7),
     last30: summarize(last30),
     allTime: { days: retention, views: aggAll.views, uniqueVisitors: aggAll.uniqueVisitors, activeDays: aggAll.activeDays },

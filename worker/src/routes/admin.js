@@ -14,7 +14,7 @@
 import { ADMIN, ANALYTICS, WORKER } from '../config.js';
 import { ApiError } from '../utils/errors.js';
 import { isOriginAllowed, success, failure } from '../utils/response.js';
-import { adminPath, verifyAdminToken, createSessionCookie, clearSessionCookie, isAdminAuthenticated, checkAdminLoginLimit } from '../services/admin-auth.js';
+import { adminPath, verifyAdminToken, createSessionCookie, clearSessionCookie, revokeAdminSessions, isAdminAuthenticated, checkAdminLoginLimit } from '../services/admin-auth.js';
 import { buildAnalyticsStats } from '../services/analytics.js';
 import { buildSources } from '../services/sources.js';
 import { renderAdminConsole } from '../admin/console.js';
@@ -86,21 +86,25 @@ export async function adminLoginRoute({ env, request, url, now }) {
   }
 
   const cookie = await createSessionCookie(env, now);
+  if (!cookie) throw new ApiError(503, 'storage_unavailable', 'Session storage is unavailable');
   return success(
     { authenticated: true, expiresAt: new Date(now + ADMIN.sessionTtlSec * 1000).toISOString() },
     { request, env, headers: { 'Set-Cookie': cookie } }
   );
 }
 
-export async function adminLogoutRoute({ env, request, url }) {
+export async function adminLogoutRoute({ env, request, url, now = Date.now() }) {
   if (!configured(env)) throw new ApiError(404, 'not_found', 'Not found');
   const origin = request.headers.get('Origin');
   const sameOrigin = origin && url && origin === url.origin;
   if (origin && !sameOrigin && !isOriginAllowed(origin, env)) {
     throw new ApiError(403, 'origin_not_allowed', 'Origin not allowed');
   }
+  // Record the revocation timestamp so a copied cookie stops working even if
+  // the browser copy is not cleared. The cookie is cleared either way.
+  const revoked = await revokeAdminSessions(env, now);
   return success(
-    { authenticated: false },
+    { authenticated: false, revoked },
     { request, env, headers: { 'Set-Cookie': clearSessionCookie(env) } }
   );
 }

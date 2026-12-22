@@ -7,7 +7,7 @@
 
 export const WORKER = {
   name: 'snowf-api',
-  version: '1.1.1',
+  version: '1.1.2',
 };
 
 export const CACHE = {
@@ -115,11 +115,17 @@ export const KV_KEYS = {
   openMeteoStatus: (slug) => `source:status:open-meteo:${slug}`,
   snowForecastStatus: () => 'source:status:snow-forecast',
   analyticsDay: (date) => `analytics:day:${date}`,
+  adminSessionRevokedAt: () => 'admin:session-revoked-at',
 };
 
 export const ANALYTICS = {
   retentionDays: 90,
   bitsetBytes: 512,
+  // The free KV plan allows 1,000 writes/day for the whole account, and the
+  // weather cron already needs a few hundred. Cap recorded page views so a
+  // traffic spike can never starve the weather cache of write quota.
+  // Override with the ANALYTICS_DAILY_WRITE_CAP environment variable.
+  dailyWriteCap: 600,
   // Only the stable frontend page keys below are counted; arbitrary strings
   // (e.g. query payloads or spam) are rejected server-side.
   pages: ['home', 'resorts', 'compare', 'forecast', 'about'],
@@ -128,7 +134,10 @@ export const ANALYTICS = {
 
 export const ADMIN = {
   cookieName: 'snowf_admin',
-  sessionTtlSec: 7 * 24 * 60 * 60,
+  // Short-lived sessions plus a KV-backed revocation timestamp: logout
+  // invalidates every cookie issued before it, instead of only clearing the
+  // browser copy.
+  sessionTtlSec: 24 * 60 * 60,
   loginMaxAttempts: 10,
   loginWindowMs: 5 * 60 * 1000,
 };

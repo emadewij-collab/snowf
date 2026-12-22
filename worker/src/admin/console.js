@@ -437,6 +437,11 @@ input[type="password"]:focus { outline: 3px solid rgba(22, 69, 109, 0.2); border
     if ($('retention-note')) $('retention-note').textContent = retention;
     if ($('retention-pill')) $('retention-pill').textContent = retention;
     if ($('tz-pill')) $('tz-pill').textContent = String(data.timezone || 'Asia/Tehran');
+    if (data.today && data.today.capped) {
+      setDashAlert('سقف ثبت بازدید امروز (' + faNum(data.today.writeCap) + ') پر شده است؛ آمار امروز ناقص می‌ماند تا فردا.', false);
+    } else {
+      setDashAlert('');
+    }
     $('updated').textContent = 'آخرین به‌روزرسانی: ' + fmtDateTime(data.generatedAt);
   }
 
