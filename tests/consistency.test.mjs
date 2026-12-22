@@ -215,6 +215,24 @@ describe('release consistency', () => {
     }
   });
 
+  it('GitHub Pages publishes only the public static site', () => {
+    const wf = read('.github/workflows/static.yml');
+    assert.match(wf, /^\s*path:\s*['"]?_site['"]?\s*$/m, 'Pages must upload the assembled _site directory');
+    const cp = wf.match(/^\s*cp -R (.+?) _site\/\s*$/m);
+    assert.ok(cp, 'workflow must stage an explicit allowlist into _site');
+    const staged = cp[1].trim().split(/\s+/);
+    for (const p of ['index.html', 'manifest.json', 'service-worker.js', 'css', 'js', 'data', 'assets', 'icons']) {
+      assert.ok(staged.includes(p), `site file must be staged: ${p}`);
+    }
+    for (const p of ['worker', 'tests', 'README.md', 'package.json', '.github', '.admin-console.local.txt']) {
+      assert.ok(!staged.includes(p), `non-site path must not be staged: ${p}`);
+    }
+    assert.ok(!/path:\s*['"]?\.\/?['"]?\s*$/m.test(wf), 'the repository root must not be uploaded');
+    for (const p of staged) {
+      assert.ok(existsSync(join(ROOT, p)), `staged path is missing: ${p}`);
+    }
+  });
+
   it('no CDN dependency is unpinned', () => {
     // Scan index.html AND every module: the chart loader lives in js/, so
     // checking only the HTML let an unpinned `npm/chart.js` slip through.

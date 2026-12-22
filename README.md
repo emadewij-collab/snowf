@@ -292,7 +292,7 @@ npm test          # یا: node --test
 
 ## GitHub Pages و PWA
 
-همه‌ی مسیرها نسبی‌اند و workflow موجود (`.github/workflows/static.yml`) کل ریپو را deploy می‌کند.
+همه‌ی مسیرها نسبی‌اند و workflow موجود (`.github/workflows/static.yml`) فقط فایل‌های عمومی سایت (`index.html`، `manifest.json`، `service-worker.js`، `css/`، `js/`، `data/`، `assets/`، `icons/`) را در پوشه‌ی `_site` جمع و همان را deploy می‌کند؛ سورس Worker، تست‌ها، `package.json`، README و متادیتای ریپو در خروجی Pages قرار نمی‌گیرند (ولی چون ریپو عمومی است، در گیت باقی می‌مانند).
 
 - **Service worker** فایل‌های ثابت (HTML، CSS، JS، داده‌ی پیست‌ها، تصاویر PNG، آیکون‌ها) را precache می‌کند و برای assetها stale-while-revalidate دارد.
 - **HTML shell** برای درخواست‌های ناوبری network-first است تا نسخه‌ی جدید سریع دیده شود؛ در آفلاین از کش می‌آید.
